@@ -9,7 +9,7 @@ Description: Converts jamovi and ggstatsplot analysis code into explicit,
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.5.0)
-Imports: jsonlite, yaml, BetterGG (>= 0.2.3)
+Imports: jsonlite, yaml, BetterGG (>= 0.2.4)
 Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel, ggside, ggsignif, patchwork,
     statsExpressions, styler, jmv, psych, ggstatsplot,
     rmarkdown, knitr, markdown, jmvcore, testthat (>= 3.0.0), withr, png, callr
@@ -18,4 +18,4 @@ Roxygen: list(markdown = TRUE)
 URL: https://github.com/giladfeldman/jmv2gg
 BugReports: https://github.com/giladfeldman/jmv2gg/issues
 Config/roxygen2/version: 8.1.1
-Remotes: giladfeldman/BetterGG@90228b11e60d78c0a30c4f5768062cdf29b2a213
+Remotes: giladfeldman/BetterGG@6798c4401b8f59c05a9b541163f2d2bc059ed26e

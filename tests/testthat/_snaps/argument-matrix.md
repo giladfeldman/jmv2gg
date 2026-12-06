@@ -64,19 +64,103 @@
         anova_1_summary$value <- anova_1_means$emmean[anova_1_match]
         anova_1_summary$lower <- anova_1_means$lower.CL[anova_1_match]
         anova_1_summary$upper <- anova_1_means$upper.CL[anova_1_match]
+        # two decimals, more where two would show a nonzero value as 0.00
+        figure_number <- function(x) {
+          out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+          tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+          out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+          tiny <- tiny & out %in% c("0.000", "-0.000")
+          out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+          out
+        }
         anova_1_summary$label <- paste0("list(widehat(mu)['EMM']=='",
-          formatC(anova_1_summary$value, format = "f", digits = 2), "')")
+          figure_number(anova_1_summary$value), "')")
         anova_1_summary$axis_label <- paste0(anova_1_summary$level, "\n(n = ",
           prettyNum(anova_1_summary$n, big.mark = ","), ")")
       
-        # 3. The figure
+        # 3. Layout: the y axis covers the data (or the response scale); the labels of the
+        # group centres go in one row under the data, pairwise brackets in rows above it.
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        anova_1_limits <- NULL
+        anova_1_values <- anova_1_data[["y"]]
+        if (!is.null(anova_1_limits) && (min(anova_1_values) < anova_1_limits[1] || max(anova_1_values) > anova_1_limits[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
+        anova_1_breaks <- figure_axis_breaks(anova_1_values, anova_1_limits)
+        anova_1_span <- range(c(anova_1_breaks, if (is.null(anova_1_limits)) range(anova_1_values) else anova_1_limits))
+        anova_1_space <- figure_rain_space(anova_1_span[1], anova_1_span[2],
+          rows = 0L, groups = length(levels(anova_1_data[["g"]])), horizontal = FALSE
+        )
+        anova_1_summary$label_at <- anova_1_space$label_at
+        anova_1_room <- data.frame(level = factor(levels(anova_1_data[["g"]])[1], levels = levels(anova_1_data[["g"]])), value = anova_1_space$limits)
+      
+        # 4. The figure
         anova_1_plot <- ggplot2::ggplot(anova_1_data, ggplot2::aes(x = g, y = y)) +
           # cloud: the distribution of each group (half density)
           ggdist::stat_slab(ggplot2::aes(fill = g, group = g), colour = NA, adjust = 1,
             width = 0.5, justification = -0.25, alpha = 0.5, normalize = "groups") +
           # rain: every observation as a dot at its exact value, filled with its outline colour
           ggdist::stat_dots(ggplot2::aes(colour = g, group = g, fill = ggplot2::after_scale(colour)),
-            side = "left", justification = 1.2, scale = 0.45, alpha = 0.7, layout = "swarm", family = figure_font,
+            side = "left", justification = 1.2, scale = 0.45, alpha = 0.7, layout = "swarm",
+            # dots of one size (1.6 mm); a long stack of tied values overlaps its dots
+            binwidth = grid::unit(1.6, "mm"), overflow = "compress", family = figure_font,
             show.legend = c(fill = FALSE)) +
           # box: median and quartiles
           ggplot2::geom_boxplot(ggplot2::aes(group = g), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE) +
@@ -86,11 +170,16 @@
           # group model means: point and label
           ggplot2::geom_point(data = anova_1_summary, ggplot2::aes(x = level, y = value),
             inherit.aes = FALSE, size = 4, colour = "black") +
-          ggrepel::geom_label_repel(data = anova_1_summary, ggplot2::aes(x = level, y = value, label = label),
-            inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,
-            min.segment.length = 0, family = figure_font) +
+          ggplot2::geom_text(data = anova_1_summary, ggplot2::aes(x = level, y = label_at, label = label),
+            inherit.aes = FALSE, parse = TRUE, size = 3, vjust = 1, hjust = 0.5, family = figure_font) +
+          # room for the labels and brackets (draws nothing)
+          ggplot2::geom_blank(data = anova_1_room, ggplot2::aes(x = level, y = value), inherit.aes = FALSE) +
           ggplot2::scale_x_discrete(labels = anova_1_summary$axis_label) +
-          ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)) +
+          # the y axis covers the data (or the response scale) only
+          ggplot2::scale_y_continuous(
+            breaks = anova_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
+          ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "g", y = "y", colour = "g", title = NULL, subtitle = NULL, caption = NULL) +
@@ -553,9 +642,22 @@
         ttest_1_1_levels <- levels(ttest_1_1_data[["measure"]])
         ttest_1_1_position <- match(as.character(ttest_1_1_data[["measure"]]), ttest_1_1_levels)
         ttest_1_1_mirror <- length(ttest_1_1_levels) == 2L
-        ttest_1_1_data$rain_x <- ttest_1_1_position + ifelse(ttest_1_1_mirror & ttest_1_1_position == 1L, 0.22, -0.22)
+        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
+        # condition, so tied values show as a row of points; the values are not moved.
+        ttest_1_1_index <- stats::ave(seq_along(ttest_1_1_position), ttest_1_1_position, FUN = seq_along)
+        ttest_1_1_data$rain_x <- ttest_1_1_position + ifelse(ttest_1_1_mirror & ttest_1_1_position == 1L, 0.22, -0.22) +
+          (((ttest_1_1_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
+        # two decimals, more where two would show a nonzero value as 0.00
+        figure_number <- function(x) {
+          out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+          tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+          out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+          tiny <- tiny & out %in% c("0.000", "-0.000")
+          out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+          out
+        }
         ttest_1_1_groups <- split(ttest_1_1_data[["value"]], ttest_1_1_data[["measure"]])
         ttest_1_1_summary <- data.frame(
           level = factor(names(ttest_1_1_groups), levels = ttest_1_1_levels),
@@ -563,7 +665,7 @@
           n = lengths(ttest_1_1_groups)
         )
         ttest_1_1_summary$label <- paste0("list(widehat(mu)[mean]=='",
-          formatC(ttest_1_1_summary$value, format = "f", digits = 2), "')")
+          figure_number(ttest_1_1_summary$value), "')")
         ttest_1_1_summary$axis_label <- paste0(ttest_1_1_summary$level, "
         (n = ",
           prettyNum(ttest_1_1_summary$n, big.mark = ","), ")")
@@ -587,7 +689,80 @@
           ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
         }
       
-        # 3. The figure
+        # 3. Layout: the y axis covers the data (or the response scale); the labels of the
+        # group centres go in one row under the data, pairwise brackets in rows above it.
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        ttest_1_1_limits <- NULL
+        ttest_1_1_values <- ttest_1_1_data[["value"]]
+        if (!is.null(ttest_1_1_limits) && (min(ttest_1_1_values) < ttest_1_1_limits[1] || max(ttest_1_1_values) > ttest_1_1_limits[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
+        ttest_1_1_breaks <- figure_axis_breaks(ttest_1_1_values, ttest_1_1_limits)
+        ttest_1_1_span <- range(c(ttest_1_1_breaks, if (is.null(ttest_1_1_limits)) range(ttest_1_1_values) else ttest_1_1_limits))
+        ttest_1_1_space <- figure_rain_space(ttest_1_1_span[1], ttest_1_1_span[2],
+          rows = 0L, groups = length(ttest_1_1_levels), horizontal = FALSE
+        )
+        ttest_1_1_summary$label_at <- ttest_1_1_space$label_at
+        ttest_1_1_room <- data.frame(level = factor(ttest_1_1_levels[1], levels = ttest_1_1_levels), value = ttest_1_1_space$limits)
+      
+        # 4. The figure
         ttest_1_1_plot <- ggplot2::ggplot(ttest_1_1_data, ggplot2::aes(x = measure, y = value, group = subject)) +
           # cloud: the distribution in each condition (half density)
           ttest_1_1_clouds +
@@ -602,11 +777,16 @@
             inherit.aes = FALSE, linewidth = 1, colour = "red", alpha = 0.5) +
           ggplot2::geom_point(data = ttest_1_1_summary, ggplot2::aes(x = level, y = value),
             inherit.aes = FALSE, size = 4, colour = "black") +
-          ggrepel::geom_label_repel(data = ttest_1_1_summary, ggplot2::aes(x = level, y = value, label = label),
-            inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,
-            min.segment.length = 0, family = figure_font) +
+          ggplot2::geom_text(data = ttest_1_1_summary, ggplot2::aes(x = level, y = label_at, label = label),
+            inherit.aes = FALSE, parse = TRUE, size = 3, vjust = 1, hjust = 0.5, family = figure_font) +
+          # room for the labels and brackets (draws nothing)
+          ggplot2::geom_blank(data = ttest_1_1_room, ggplot2::aes(x = level, y = value), inherit.aes = FALSE) +
           ggplot2::scale_x_discrete(labels = ttest_1_1_summary$axis_label) +
-          ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)) +
+          # the y axis covers the data (or the response scale) only
+          ggplot2::scale_y_continuous(
+            breaks = ttest_1_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
+          ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "measure", y = "value", colour = "measure", title = NULL, subtitle = NULL, caption = NULL) +
@@ -647,9 +827,22 @@
         ttest_1_2_levels <- levels(ttest_1_2_data[["measure"]])
         ttest_1_2_position <- match(as.character(ttest_1_2_data[["measure"]]), ttest_1_2_levels)
         ttest_1_2_mirror <- length(ttest_1_2_levels) == 2L
-        ttest_1_2_data$rain_x <- ttest_1_2_position + ifelse(ttest_1_2_mirror & ttest_1_2_position == 1L, 0.22, -0.22)
+        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
+        # condition, so tied values show as a row of points; the values are not moved.
+        ttest_1_2_index <- stats::ave(seq_along(ttest_1_2_position), ttest_1_2_position, FUN = seq_along)
+        ttest_1_2_data$rain_x <- ttest_1_2_position + ifelse(ttest_1_2_mirror & ttest_1_2_position == 1L, 0.22, -0.22) +
+          (((ttest_1_2_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
+        # two decimals, more where two would show a nonzero value as 0.00
+        figure_number <- function(x) {
+          out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+          tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+          out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+          tiny <- tiny & out %in% c("0.000", "-0.000")
+          out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+          out
+        }
         ttest_1_2_groups <- split(ttest_1_2_data[["value"]], ttest_1_2_data[["measure"]])
         ttest_1_2_summary <- data.frame(
           level = factor(names(ttest_1_2_groups), levels = ttest_1_2_levels),
@@ -657,7 +850,7 @@
           n = lengths(ttest_1_2_groups)
         )
         ttest_1_2_summary$label <- paste0("list(widehat(mu)[mean]=='",
-          formatC(ttest_1_2_summary$value, format = "f", digits = 2), "')")
+          figure_number(ttest_1_2_summary$value), "')")
         ttest_1_2_summary$axis_label <- paste0(ttest_1_2_summary$level, "
         (n = ",
           prettyNum(ttest_1_2_summary$n, big.mark = ","), ")")
@@ -681,7 +874,80 @@
           ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
         }
       
-        # 3. The figure
+        # 3. Layout: the y axis covers the data (or the response scale); the labels of the
+        # group centres go in one row under the data, pairwise brackets in rows above it.
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        ttest_1_2_limits <- NULL
+        ttest_1_2_values <- ttest_1_2_data[["value"]]
+        if (!is.null(ttest_1_2_limits) && (min(ttest_1_2_values) < ttest_1_2_limits[1] || max(ttest_1_2_values) > ttest_1_2_limits[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
+        ttest_1_2_breaks <- figure_axis_breaks(ttest_1_2_values, ttest_1_2_limits)
+        ttest_1_2_span <- range(c(ttest_1_2_breaks, if (is.null(ttest_1_2_limits)) range(ttest_1_2_values) else ttest_1_2_limits))
+        ttest_1_2_space <- figure_rain_space(ttest_1_2_span[1], ttest_1_2_span[2],
+          rows = 0L, groups = length(ttest_1_2_levels), horizontal = FALSE
+        )
+        ttest_1_2_summary$label_at <- ttest_1_2_space$label_at
+        ttest_1_2_room <- data.frame(level = factor(ttest_1_2_levels[1], levels = ttest_1_2_levels), value = ttest_1_2_space$limits)
+      
+        # 4. The figure
         ttest_1_2_plot <- ggplot2::ggplot(ttest_1_2_data, ggplot2::aes(x = measure, y = value, group = subject)) +
           # cloud: the distribution in each condition (half density)
           ttest_1_2_clouds +
@@ -696,11 +962,16 @@
             inherit.aes = FALSE, linewidth = 1, colour = "red", alpha = 0.5) +
           ggplot2::geom_point(data = ttest_1_2_summary, ggplot2::aes(x = level, y = value),
             inherit.aes = FALSE, size = 4, colour = "black") +
-          ggrepel::geom_label_repel(data = ttest_1_2_summary, ggplot2::aes(x = level, y = value, label = label),
-            inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,
-            min.segment.length = 0, family = figure_font) +
+          ggplot2::geom_text(data = ttest_1_2_summary, ggplot2::aes(x = level, y = label_at, label = label),
+            inherit.aes = FALSE, parse = TRUE, size = 3, vjust = 1, hjust = 0.5, family = figure_font) +
+          # room for the labels and brackets (draws nothing)
+          ggplot2::geom_blank(data = ttest_1_2_room, ggplot2::aes(x = level, y = value), inherit.aes = FALSE) +
           ggplot2::scale_x_discrete(labels = ttest_1_2_summary$axis_label) +
-          ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)) +
+          # the y axis covers the data (or the response scale) only
+          ggplot2::scale_y_continuous(
+            breaks = ttest_1_2_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
+          ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "measure", y = "value", colour = "measure", title = NULL, subtitle = NULL, caption = NULL) +
@@ -909,14 +1180,16 @@
             data.frame(level = level, n = n, proportion = p, lower = max(0, centre - half), upper = min(1, centre + half))
           }))
           descriptives_1_1_summary$level <- factor(descriptives_1_1_summary$level, levels = levels(descriptives_1_1_group))
-          descriptives_1_1_summary$label <- paste0(round(100 * descriptives_1_1_summary$proportion), "%")
+          # a share below 0.5% is not shown as 0%
+          descriptives_1_1_summary$label <- ifelse(descriptives_1_1_summary$proportion > 0 & descriptives_1_1_summary$proportion < 0.005, "<1%",
+            paste0(round(100 * descriptives_1_1_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
           descriptives_1_1_summary[["h"]] <- descriptives_1_1_summary$level
           # Group labels (wrapped at 40 characters) with the number of cases, in group order
           descriptives_1_1_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
             paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
-          descriptives_1_1_n_text <- prettyNum(round(descriptives_1_1_summary$n, 2), big.mark = ",")
+          descriptives_1_1_n_text <- prettyNum(ifelse(descriptives_1_1_summary$n > 0 & round(descriptives_1_1_summary$n, 2) == 0, signif(descriptives_1_1_summary$n, 2), round(descriptives_1_1_summary$n, 2)), big.mark = ",")
       
           # 3. The figure
           descriptives_1_1_plot <- ggplot2::ggplot(descriptives_1_1_summary, ggplot2::aes(x = .data[["h"]], y = proportion)) +
@@ -934,6 +1207,17 @@
         } else if (is.numeric(descriptives_1_input[["y"]])) {
           # 1. Data: rows with a value of "y".
           descriptives_1_1_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("y", "descriptives_1_case_weight", "h"), drop = FALSE]), c("y", "descriptives_1_case_weight", "h"), drop = FALSE]
+          if (any(descriptives_1_1_data[["descriptives_1_case_weight"]] < 0)) stop("BetterGG: weights must not be negative.")
+          if (sum(descriptives_1_1_data[["descriptives_1_case_weight"]]) <= 0) stop("BetterGG: there are no weighted cases.")
+          # two decimals, more where two would show a nonzero value as 0.00
+          figure_number <- function(x) {
+            out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+            tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+            out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+            tiny <- tiny & out %in% c("0.000", "-0.000")
+            out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+            out
+          }
           descriptives_1_1_data[["h"]] <- droplevels(as.factor(descriptives_1_1_data[["h"]]))
           # The mean of each panel, drawn as a dashed line and labelled.
           descriptives_1_1_centres <- do.call(rbind, lapply(split(descriptives_1_1_data, descriptives_1_1_data[["h"]]), function(part) {
@@ -942,7 +1226,7 @@
             data.frame(level = part[["h"]][1], value = stats::weighted.mean(values, weights))
           }))
           names(descriptives_1_1_centres)[1] <- "h"
-          descriptives_1_1_centres$label <- paste0("list(widehat(mu)[mean]=='", formatC(descriptives_1_1_centres$value, format = "f", digits = 2), "')")
+          descriptives_1_1_centres$label <- paste0("list(widehat(mu)[mean]=='", figure_number(descriptives_1_1_centres$value), "')")
           # each label beside its line, on the side with more room, so it stays inside the panel
           descriptives_1_1_centres$hjust <- ifelse(descriptives_1_1_centres$value < mean(range(descriptives_1_1_data[["y"]])), -0.05, 1.05)
           # Bin width: the ggstatsplot rule, range / square root of n.
@@ -974,6 +1258,8 @@
           descriptives_1_1_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("y", "h", "descriptives_1_case_weight"), drop = FALSE]), c("y", "h", "descriptives_1_case_weight"), drop = FALSE]
           for (column in c("y", "h")) descriptives_1_1_data[[column]] <- as.factor(descriptives_1_1_data[[column]])
           descriptives_1_1_weight <- descriptives_1_1_data[["descriptives_1_case_weight"]]
+          if (any(descriptives_1_1_weight < 0)) stop("BetterGG: weights must not be negative.")
+          if (sum(descriptives_1_1_weight) <= 0) stop("BetterGG: there are no weighted cases.")
       
           # 2. Count (weighted) and percentage of each category within each bar.
           descriptives_1_1_cells <- as.data.frame(stats::xtabs(descriptives_1_1_weight ~ descriptives_1_1_data[["h"]] + descriptives_1_1_data[["y"]]), responseName = "counts")
@@ -984,7 +1270,7 @@
           # Group sizes, shown under the bars
           descriptives_1_1_sizes <- as.data.frame(stats::xtabs(descriptives_1_1_weight ~ descriptives_1_1_data[["h"]]), responseName = "counts")
           names(descriptives_1_1_sizes)[seq_len(1)] <- c("h")
-          descriptives_1_1_sizes$N <- paste0("(n = ", prettyNum(round(descriptives_1_1_sizes$counts, 2), big.mark = ","), ")")
+          descriptives_1_1_sizes$N <- paste0("(n = ", prettyNum(ifelse(descriptives_1_1_sizes$counts > 0 & round(descriptives_1_1_sizes$counts, 2) == 0, signif(descriptives_1_1_sizes$counts, 2), round(descriptives_1_1_sizes$counts, 2)), big.mark = ","), ")")
           descriptives_1_1_sizes <- descriptives_1_1_sizes[order(descriptives_1_1_sizes[["h"]], decreasing = TRUE), ]
           # Percentage labels; segments below 5% get none (they would overlap; the legend names them).
           descriptives_1_1_cells$label <- ifelse(descriptives_1_1_cells$counts == 0 | descriptives_1_1_cells$perc < 5, NA_character_,
@@ -1091,14 +1377,16 @@
             data.frame(level = level, n = n, proportion = p, lower = max(0, centre - half), upper = min(1, centre + half))
           }))
           descriptives_1_2_summary$level <- factor(descriptives_1_2_summary$level, levels = levels(descriptives_1_2_group))
-          descriptives_1_2_summary$label <- paste0(round(100 * descriptives_1_2_summary$proportion), "%")
+          # a share below 0.5% is not shown as 0%
+          descriptives_1_2_summary$label <- ifelse(descriptives_1_2_summary$proportion > 0 & descriptives_1_2_summary$proportion < 0.005, "<1%",
+            paste0(round(100 * descriptives_1_2_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
           descriptives_1_2_summary[["h"]] <- descriptives_1_2_summary$level
           # Group labels (wrapped at 40 characters) with the number of cases, in group order
           descriptives_1_2_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
             paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
-          descriptives_1_2_n_text <- prettyNum(round(descriptives_1_2_summary$n, 2), big.mark = ",")
+          descriptives_1_2_n_text <- prettyNum(ifelse(descriptives_1_2_summary$n > 0 & round(descriptives_1_2_summary$n, 2) == 0, signif(descriptives_1_2_summary$n, 2), round(descriptives_1_2_summary$n, 2)), big.mark = ",")
       
           # 3. The figure
           descriptives_1_2_plot <- ggplot2::ggplot(descriptives_1_2_summary, ggplot2::aes(x = .data[["h"]], y = proportion)) +
@@ -1116,6 +1404,17 @@
         } else if (is.numeric(descriptives_1_input[["c2"]])) {
           # 1. Data: rows with a value of "c2".
           descriptives_1_2_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("c2", "descriptives_1_case_weight", "h"), drop = FALSE]), c("c2", "descriptives_1_case_weight", "h"), drop = FALSE]
+          if (any(descriptives_1_2_data[["descriptives_1_case_weight"]] < 0)) stop("BetterGG: weights must not be negative.")
+          if (sum(descriptives_1_2_data[["descriptives_1_case_weight"]]) <= 0) stop("BetterGG: there are no weighted cases.")
+          # two decimals, more where two would show a nonzero value as 0.00
+          figure_number <- function(x) {
+            out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+            tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+            out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+            tiny <- tiny & out %in% c("0.000", "-0.000")
+            out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+            out
+          }
           descriptives_1_2_data[["h"]] <- droplevels(as.factor(descriptives_1_2_data[["h"]]))
           # The mean of each panel, drawn as a dashed line and labelled.
           descriptives_1_2_centres <- do.call(rbind, lapply(split(descriptives_1_2_data, descriptives_1_2_data[["h"]]), function(part) {
@@ -1124,7 +1423,7 @@
             data.frame(level = part[["h"]][1], value = stats::weighted.mean(values, weights))
           }))
           names(descriptives_1_2_centres)[1] <- "h"
-          descriptives_1_2_centres$label <- paste0("list(widehat(mu)[mean]=='", formatC(descriptives_1_2_centres$value, format = "f", digits = 2), "')")
+          descriptives_1_2_centres$label <- paste0("list(widehat(mu)[mean]=='", figure_number(descriptives_1_2_centres$value), "')")
           # each label beside its line, on the side with more room, so it stays inside the panel
           descriptives_1_2_centres$hjust <- ifelse(descriptives_1_2_centres$value < mean(range(descriptives_1_2_data[["c2"]])), -0.05, 1.05)
           # Bin width: the ggstatsplot rule, range / square root of n.
@@ -1156,6 +1455,8 @@
           descriptives_1_2_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("c2", "h", "descriptives_1_case_weight"), drop = FALSE]), c("c2", "h", "descriptives_1_case_weight"), drop = FALSE]
           for (column in c("c2", "h")) descriptives_1_2_data[[column]] <- as.factor(descriptives_1_2_data[[column]])
           descriptives_1_2_weight <- descriptives_1_2_data[["descriptives_1_case_weight"]]
+          if (any(descriptives_1_2_weight < 0)) stop("BetterGG: weights must not be negative.")
+          if (sum(descriptives_1_2_weight) <= 0) stop("BetterGG: there are no weighted cases.")
       
           # 2. Count (weighted) and percentage of each category within each bar.
           descriptives_1_2_cells <- as.data.frame(stats::xtabs(descriptives_1_2_weight ~ descriptives_1_2_data[["h"]] + descriptives_1_2_data[["c2"]]), responseName = "counts")
@@ -1166,7 +1467,7 @@
           # Group sizes, shown under the bars
           descriptives_1_2_sizes <- as.data.frame(stats::xtabs(descriptives_1_2_weight ~ descriptives_1_2_data[["h"]]), responseName = "counts")
           names(descriptives_1_2_sizes)[seq_len(1)] <- c("h")
-          descriptives_1_2_sizes$N <- paste0("(n = ", prettyNum(round(descriptives_1_2_sizes$counts, 2), big.mark = ","), ")")
+          descriptives_1_2_sizes$N <- paste0("(n = ", prettyNum(ifelse(descriptives_1_2_sizes$counts > 0 & round(descriptives_1_2_sizes$counts, 2) == 0, signif(descriptives_1_2_sizes$counts, 2), round(descriptives_1_2_sizes$counts, 2)), big.mark = ","), ")")
           descriptives_1_2_sizes <- descriptives_1_2_sizes[order(descriptives_1_2_sizes[["h"]], decreasing = TRUE), ]
           # Percentage labels; segments below 5% get none (they would overlap; the legend names them).
           descriptives_1_2_cells$label <- ifelse(descriptives_1_2_cells$counts == 0 | descriptives_1_2_cells$perc < 5, NA_character_,
@@ -1280,6 +1581,8 @@
         table_1_data <- table_1_input[stats::complete.cases(table_1_input[, c("c1", "c2", "h", "table_1_case_weight"), drop = FALSE]), c("c1", "c2", "h", "table_1_case_weight"), drop = FALSE]
         for (column in c("c1", "c2", "h")) table_1_data[[column]] <- as.factor(table_1_data[[column]])
         table_1_weight <- table_1_data[["table_1_case_weight"]]
+        if (any(table_1_weight < 0)) stop("BetterGG: weights must not be negative.")
+        if (sum(table_1_weight) <= 0) stop("BetterGG: there are no weighted cases.")
       
         # 2. Count (weighted) and percentage of each category within each bar.
         table_1_cells <- as.data.frame(stats::xtabs(table_1_weight ~ table_1_data[["h"]] + table_1_data[["c2"]] + table_1_data[["c1"]]), responseName = "counts")
@@ -1290,7 +1593,7 @@
         # Group sizes, shown under the bars
         table_1_sizes <- as.data.frame(stats::xtabs(table_1_weight ~ table_1_data[["h"]] + table_1_data[["c2"]]), responseName = "counts")
         names(table_1_sizes)[seq_len(2)] <- c("h", "c2")
-        table_1_sizes$N <- paste0("(n = ", prettyNum(round(table_1_sizes$counts, 2), big.mark = ","), ")")
+        table_1_sizes$N <- paste0("(n = ", prettyNum(ifelse(table_1_sizes$counts > 0 & round(table_1_sizes$counts, 2) == 0, signif(table_1_sizes$counts, 2), round(table_1_sizes$counts, 2)), big.mark = ","), ")")
         table_1_sizes <- table_1_sizes[order(table_1_sizes[["c2"]], decreasing = TRUE), ]
         # Percentage labels; segments below 5% get none (they would overlap; the legend names them).
         table_1_cells$label <- ifelse(table_1_cells$counts == 0 | table_1_cells$perc < 5, NA_character_,
@@ -1430,14 +1733,16 @@
           # crosses: not significant after correction (grey, under the numbers so they stay readable)
           ggplot2::geom_point(data = correlation_1_crossed, ggplot2::aes(x = Var1, y = Var2), inherit.aes = FALSE,
             shape = "cross", size = 14, colour = "grey60") +
-          # the coefficient in each cell
-          ggplot2::geom_text(ggplot2::aes(x = Var1, y = Var2), label = ifelse(is.na(correlation_1_cells$value), "", correlation_1_cells$value),
+          # the coefficient in each cell, APA style: two decimals, no zero before the point
+          ggplot2::geom_text(ggplot2::aes(x = Var1, y = Var2), label = ifelse(is.na(correlation_1_cells$value), "",
+            sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", formatC(correlation_1_cells$value, format = "f", digits = 2)))),
             colour = "black",
             size = 4, fontface = "plain", family = figure_font) +
           ggplot2::scale_fill_gradient2(low = "#EA4335", mid = "white", high = "#4285F4", midpoint = 0,
-            limits = c(-1, 1), space = "Lab", na.value = "grey85", name = correlation_1_legend) +
+            limits = c(-1, 1), space = "Lab", na.value = "grey85", name = correlation_1_legend,
+            labels = function(x) sub("^(-?)0[.]", "\\1.", as.character(x))) + # r: -1, -.5, 0, .5, 1
           ggplot2::labs(x = NULL, y = NULL, title = NULL, subtitle = NULL,
-            caption = quote(atop(displaystyle(NULL), expr = bold("X") ~ "= non-significant at" ~ (italic(p)[unadj.] ~ "< " ~ 0.05)))) +
+            caption = quote(atop(displaystyle(NULL), expr = bold("X") ~ "= non-significant at" ~ (italic(p)[unadj.] ~ "< " ~ ".05")))) +
           theme_figure() +
           ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, vjust = 1, size = 12, hjust = 1),
             axis.text.y = ggplot2::element_text(size = 12), panel.grid.major = ggplot2::element_blank(),
@@ -1622,7 +1927,7 @@
         }
         reliability_1_correlations <- data.frame(item = factor(reliability_1_labels, levels = rev(reliability_1_labels)), r = unname(reliability_1_rest))
         reliability_1_correlations$label <- ifelse(is.na(reliability_1_correlations$r), "not estimable",
-          sub("^(-?)0[.]", "\\1.", formatC(reliability_1_correlations$r, format = "f", digits = 2)))
+          sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", formatC(reliability_1_correlations$r, format = "f", digits = 2))))
         reliability_1_correlations$label_x <- ifelse(is.na(reliability_1_correlations$r), 0, reliability_1_correlations$r)
         reliability_1_correlations$label_hjust <- ifelse(is.na(reliability_1_correlations$r), 0, 0.5) # "not estimable" runs right from 0
       
@@ -1658,7 +1963,8 @@
           ggplot2::geom_point(size = 3, colour = "black", na.rm = TRUE) +
           ggplot2::geom_text(ggplot2::aes(x = label_x, label = label, hjust = label_hjust), nudge_y = 0.3, size = 3,
             family = figure_font) +
-          ggplot2::scale_x_continuous(limits = c(min(0, reliability_1_correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1)) +
+          ggplot2::scale_x_continuous(limits = c(min(0, reliability_1_correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1),
+            labels = function(x) sub("^(-?)0[.]", "\\1.", as.character(x))) + # r: 0, .5, 1
           # labels near the panel edge (a negative r, "not estimable") are drawn, not cut off
           ggplot2::coord_cartesian(clip = "off") +
           ggplot2::labs(x = "item-rest correlation", y = NULL) +
@@ -1722,9 +2028,22 @@
         withinstats_1_levels <- levels(withinstats_1_data[["cond"]])
         withinstats_1_position <- match(as.character(withinstats_1_data[["cond"]]), withinstats_1_levels)
         withinstats_1_mirror <- length(withinstats_1_levels) == 2L
-        withinstats_1_data$rain_x <- withinstats_1_position + ifelse(withinstats_1_mirror & withinstats_1_position == 1L, 0.22, -0.22)
+        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
+        # condition, so tied values show as a row of points; the values are not moved.
+        withinstats_1_index <- stats::ave(seq_along(withinstats_1_position), withinstats_1_position, FUN = seq_along)
+        withinstats_1_data$rain_x <- withinstats_1_position + ifelse(withinstats_1_mirror & withinstats_1_position == 1L, 0.22, -0.22) +
+          (((withinstats_1_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
+        # two decimals, more where two would show a nonzero value as 0.00
+        figure_number <- function(x) {
+          out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+          tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+          out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+          tiny <- tiny & out %in% c("0.000", "-0.000")
+          out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+          out
+        }
         withinstats_1_groups <- split(withinstats_1_data[["score"]], withinstats_1_data[["cond"]])
         withinstats_1_summary <- data.frame(
           level = factor(names(withinstats_1_groups), levels = withinstats_1_levels),
@@ -1732,7 +2051,7 @@
           n = lengths(withinstats_1_groups)
         )
         withinstats_1_summary$label <- paste0("list(widehat(mu)[mean]=='",
-          formatC(withinstats_1_summary$value, format = "f", digits = 2), "')")
+          figure_number(withinstats_1_summary$value), "')")
         withinstats_1_summary$axis_label <- paste0(withinstats_1_summary$level, "
         (n = ",
           prettyNum(withinstats_1_summary$n, big.mark = ","), ")")
@@ -1756,7 +2075,80 @@
           ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
         }
       
-        # 3. The figure
+        # 3. Layout: the y axis covers the data (or the response scale); the labels of the
+        # group centres go in one row under the data, pairwise brackets in rows above it.
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        withinstats_1_limits <- NULL
+        withinstats_1_values <- withinstats_1_data[["score"]]
+        if (!is.null(withinstats_1_limits) && (min(withinstats_1_values) < withinstats_1_limits[1] || max(withinstats_1_values) > withinstats_1_limits[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
+        withinstats_1_breaks <- figure_axis_breaks(withinstats_1_values, withinstats_1_limits)
+        withinstats_1_span <- range(c(withinstats_1_breaks, if (is.null(withinstats_1_limits)) range(withinstats_1_values) else withinstats_1_limits))
+        withinstats_1_space <- figure_rain_space(withinstats_1_span[1], withinstats_1_span[2],
+          rows = 0L, groups = length(withinstats_1_levels), horizontal = FALSE
+        )
+        withinstats_1_summary$label_at <- withinstats_1_space$label_at
+        withinstats_1_room <- data.frame(level = factor(withinstats_1_levels[1], levels = withinstats_1_levels), value = withinstats_1_space$limits)
+      
+        # 4. The figure
         withinstats_1_plot <- ggplot2::ggplot(withinstats_1_data, ggplot2::aes(x = cond, y = score, group = id)) +
           # cloud: the distribution in each condition (half density)
           withinstats_1_clouds +
@@ -1771,11 +2163,16 @@
             inherit.aes = FALSE, linewidth = 1, colour = "red", alpha = 0.5) +
           ggplot2::geom_point(data = withinstats_1_summary, ggplot2::aes(x = level, y = value),
             inherit.aes = FALSE, size = 4, colour = "black") +
-          ggrepel::geom_label_repel(data = withinstats_1_summary, ggplot2::aes(x = level, y = value, label = label),
-            inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,
-            min.segment.length = 0, family = figure_font) +
+          ggplot2::geom_text(data = withinstats_1_summary, ggplot2::aes(x = level, y = label_at, label = label),
+            inherit.aes = FALSE, parse = TRUE, size = 3, vjust = 1, hjust = 0.5, family = figure_font) +
+          # room for the labels and brackets (draws nothing)
+          ggplot2::geom_blank(data = withinstats_1_room, ggplot2::aes(x = level, y = value), inherit.aes = FALSE) +
           ggplot2::scale_x_discrete(labels = withinstats_1_summary$axis_label) +
-          ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)) +
+          # the y axis covers the data (or the response scale) only
+          ggplot2::scale_y_continuous(
+            breaks = withinstats_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
+          ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "cond", y = "score", colour = "cond", title = NULL, subtitle = NULL, caption = NULL) +

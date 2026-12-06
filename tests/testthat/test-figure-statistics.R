@@ -161,7 +161,9 @@ test_that("contingency-table and McNemar subtitles equal jmv", {
   # Cramer's V is jamovi's (uncorrected), not the bias-corrected V of ggbarstats.
   v <- jmv::contTables(d, rows = "c1", cols = "c2", phiCra = TRUE)$nom$asDF[["v[cra]"]][1]
   expect_equal(unname(env$table_1_v), v, tolerance = tol)
-  expect_match(paste(deparse(env$table_1_subtitle), collapse = " "), formatC(v, format = "f", digits = 2), fixed = TRUE)
+  # A bounded statistic is printed without its leading zero (".07", BetterGG 0.2.4).
+  expect_match(paste(deparse(env$table_1_subtitle), collapse = " "),
+               paste0("\"", sub("^0", "", formatC(v, format = "f", digits = 2)), "\""), fixed = TRUE)
   ref <- jmv::contTablesPaired(d, rows = "c1", cols = "h")$test$asDF
   env <- run_generated('jmv::contTablesPaired(data = d, rows = "c1", cols = "h")', d, style = on)
   expect_equal(env$table_1_test$statistic, ref[["value[mcn]"]][1], tolerance = tol)

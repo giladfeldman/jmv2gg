@@ -1,3 +1,11 @@
+# jmv2gg (development version)
+
+- Uses BetterGG 0.2.4 (native R; the browser package is rebuilt at the next release). Generated
+  raincloud code places the labels of the group centres in a row under the data, pairwise
+  brackets in rows above it, and draws dots of one size. Bounded statistics (p, r, Cramér's V,
+  ...) print without a leading zero (".07"). A nonzero value is never printed as 0.00: the
+  generated code's `figure_number()` adds decimals where two would round it to zero.
+
 # jmv2gg 0.2.6
 
 - Figure labels. Titles, axis and legend titles, statistics lines and category names show
