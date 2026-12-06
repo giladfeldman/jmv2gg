@@ -1,27 +1,27 @@
 Package: BetterGG
-Version: 0.2.3
+Version: 0.2.4
 Depends: R (>= 4.5.0), ggstatsplot (>= 1.1.2)
 Imports: ragg, systemfonts, beeswarm, dplyr, emmeans, ggdist, rlang,
-        viridisLite, ggplot2, grDevices, tools, utils, patchwork
-Suggests: car, ggrepel, ggside, ggsignif, paletteer, psych,
+        viridisLite, ggplot2, grDevices, tools, utils, grid, patchwork
+Suggests: car, ggrepel, ggside, ggsignif, paletteer, PMCMRplus, psych,
         statsExpressions, testthat (>= 3.0.0), withr
-License: MIT + file LICENSE
-MD5sum: 1ae9b934cbc1841a86903a728f39daf5
-Built: R 4.6.0; ; 2026-10-25 20:03:13 UTC; unix
-File: BetterGG_0.2.3.tgz
+License: AGPL-3
+MD5sum: 35a7e2f3ab7df56ffc1a7f844f86ed60
+Built: R 4.6.0; ; 2026-12-06 07:27:37 UTC; unix
+File: BetterGG_0.2.4.tgz
 
 Package: jmv2gg
-Version: 0.2.6
+Version: 0.2.7
 Depends: R (>= 4.5.0)
-Imports: jsonlite, yaml, BetterGG (>= 0.2.3)
+Imports: jsonlite, yaml, BetterGG (>= 0.2.4)
 Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel,
         ggside, ggsignif, patchwork, statsExpressions, styler, jmv,
         psych, ggstatsplot, rmarkdown, knitr, markdown, jmvcore,
         testthat (>= 3.0.0), withr, png, callr
 License: MIT + file LICENSE
-MD5sum: 27ea20deb0179f3e210bec1d3ec45422
-Built: R 4.6.0; ; 2026-10-26 08:18:02 UTC; unix
-File: jmv2gg_0.2.6.tgz
+MD5sum: f367abae19ac5d990ee1d272777e7dd6
+Built: R 4.6.0; ; 2026-12-06 07:29:26 UTC; unix
+File: jmv2gg_0.2.7.tgz
 
 Package: websocket
 Version: 1.2.0.9000

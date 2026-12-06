@@ -1,6 +1,6 @@
-# jmv2gg (development version)
+# jmv2gg 0.2.7
 
-- Uses BetterGG 0.2.4 (native R; the browser package is rebuilt at the next release). Generated
+- Uses BetterGG 0.2.4 (native R and the browser package). Generated
   raincloud code places the labels of the group centres in a row under the data, pairwise
   brackets in rows above it, and draws dots of one size. Bounded statistics (p, r, Cramér's V,
   ...) print without a leading zero (".07"). A nonzero value is never printed as 0.00: the

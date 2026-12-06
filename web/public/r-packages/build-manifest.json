@@ -1,7 +1,7 @@
 {
   "webR": "0.6.0",
   "sources": {
-    "DESCRIPTION": "073a55db08174ba9dcde43a6fa699d5ea8de61f0a5e309c8539ddaaf3fc90f59",
+    "DESCRIPTION": "16c8c1c8d275154e777559a3800f554677c865ebf89057d62abee4623621bb90",
     "LICENSE": "b372a87757468731e51fa95c57148b406c2eca27760a9db99f4b797af50cb3c1",
     "NAMESPACE": "b8feb8194d938289bec873d0257a1242a53157359ff9622e88bf240065660c17",
     "R/browser.R": "f2bea0ec7e380fc8e3539d8044427f71bedce932b5b35beb5f43fea9df430d79",
@@ -15,7 +15,7 @@
     "R/parser.R": "0abf6f4410a5f083aa1305293f3eb88c443c98dd31000bcb56f8c10bbc38993f",
     "R/render-browser.R": "b7882b0938b6a95f0f72d011f3a1ca4e83331d435749198897b059d7a1b862f6",
     "R/rmd.R": "2ffb6e7e69e63b8fd9e479e82ae2609f07821f01cc282c4635e96badbfaf9b31",
-    "R/setup.R": "f36058a8de9a6e1826522dc583fe989a9365b6f48586da5861f30847c5dd2ba2",
+    "R/setup.R": "db84d37b311111f4d4387d02d43465c1a589428ea4ce307bc1c6f87fc9b4757a",
     "inst/adversarial/benign.Rmd": "c5795d8d4806d72d5cb02e74b2d53ef67c4c7e4c4d71ba41b7ca0b92b764c5e6",
     "inst/adversarial/child.Rmd": "5e45096e773254aa41f60387305154c0dce8d193ee489c13d7dd56fea7bc8d35",
     "inst/adversarial/cookies.Rmd": "4b4d385c69ca4374b2ef9071b71f4377b43275d1781c3f30f0a9787f6c627e58",
@@ -41,15 +41,15 @@
     "man/runtime_capabilities.Rd": "97c598ab7369af234a470591aa13008d12611422e275f320c5fd0a3dc7581a1e",
     "man/scan_rmd_risks.Rd": "75fb55023996f89cb25329dbf3b2eb46ba91092ba8192cb806572a855d61aa91"
   },
-  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.6.tgz",
-  "sha256": "be3ca7354e842f1eb16cb8d5fb62181f0f2198b072a363c1eae37d90c8523f1f",
+  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.7.tgz",
+  "sha256": "78c650491b58ea7956a187ad963e3f4294d736e41c0211f82f02d633dd7b159a",
   "dependencies": {
     "BetterGG": {
-      "version": "0.2.3",
-      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.3.tgz",
-      "sha256": "d97267b9b1bbcaf4c54fad7908567e064c0383a093aa71494f1f5392256fb128",
-      "source": "7d0bac132380de60c4913a523c3830bd049caaed8a6e448a40e65479ca6cb5dc",
-      "commit": "90228b11e60d78c0a30c4f5768062cdf29b2a213"
+      "version": "0.2.4",
+      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.4.tgz",
+      "sha256": "4210c93e4e5c422853282fc86b26be60c25257a98b350300f8474ee92dd23e48",
+      "source": "6a9dfb31469a94f3271f3addfea03e3e0bbe6afe0150af3fa442be3410f6047e",
+      "commit": "6798c4401b8f59c05a9b541163f2d2bc059ed26e"
     }
   },
   "placeholders": {
