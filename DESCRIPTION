@@ -6,7 +6,7 @@ Description: Converts jamovi and ggstatsplot analysis code into explicit,
     editable ggplot2 and BetterGG code. Preserves existing R Markdown analyses,
     adds publication figure exports, and prepares enhanced HTML reports.
     Conversion parses code without executing it and can run locally in WebR.
-License: MIT + file LICENSE
+License: AGPL-3
 Encoding: UTF-8
 Depends: R (>= 4.5.0)
 Imports: jsonlite, yaml, BetterGG (>= 0.2.4)

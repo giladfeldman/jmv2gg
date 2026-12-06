@@ -174,3 +174,4 @@
 - Statistics on figures: compare every printed value with the jmv result object for
   the same call; a second-model review found one-sided correlations, exact rank tests
   and one-sample hypotheses that the first test set missed.
+- A test helper that switches a default off (options(jmv2gg.styler = FALSE)) turns every test that claimed to cover the default into an unstyled run that still passes. After such a switch, grep the tests for "by default" claims and pass the setting explicitly; test-render-safety.R's styled-output check had silently stopped styling. Licence changes: grep every tracked file for the old licence name (THIRD_PARTY.md still said MIT).

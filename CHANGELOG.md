@@ -5,6 +5,9 @@
   brackets in rows above it, and draws dots of one size. Bounded statistics (p, r, Cramér's V,
   ...) print without a leading zero (".07"). A nonzero value is never printed as 0.00: the
   generated code's `figure_number()` adds decimals where two would round it to zero.
+- Licence: AGPL-3.0-only (was MIT; versions before 2026-12-06 stay MIT). CITATION.cff and an About section
+  in the web app give the citation. New option `jmv2gg.styler` sets the default of `style$styler` (TRUE
+  unless set); the tests turn it off and ask for styling explicitly.
 
 # jmv2gg 0.2.6
 

@@ -5,6 +5,7 @@ import { ProgressPanel } from './components/ProgressPanel';
 import { ProgressTracker, type PhaseSpec, type ProgressSnapshot } from './lib/progress';
 import { Icon } from './components/Icon';
 import { Explainer, Footer, Intro, SiteHeader } from './components/Layout';
+import { AboutPage } from './components/AboutPage';
 import { SourceEditor } from './components/SourceEditor';
 import { OptionsPanel } from './components/OptionsPanel';
 import { CodeView, Downloads, EmptyOutput, NotesView, StatusNotice } from './components/ResultViews';
@@ -366,6 +367,7 @@ export function App() {
         </section>
       </div>
       <Explainer/>
+      <AboutPage/>
     </main>
     <Footer/>
   </>;

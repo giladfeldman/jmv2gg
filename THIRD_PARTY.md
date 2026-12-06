@@ -1,6 +1,6 @@
 # Third-party software
 
-jmv2gg's own source is MIT licensed. Its web interface uses React and React DOM
+jmv2gg's own source is licensed under AGPL-3.0-only (versions before 2026-12-06: MIT). Its web interface uses React and React DOM
 (MIT), JSZip (MIT option), the WebR JavaScript API (MIT), and IBM Plex fonts
 (SIL Open Font License 1.1). Copies of their notices are served under
 `web/public/licenses/` and accompany the static distribution.

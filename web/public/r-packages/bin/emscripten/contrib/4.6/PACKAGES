@@ -18,9 +18,9 @@ Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel,
         ggside, ggsignif, patchwork, statsExpressions, styler, jmv,
         psych, ggstatsplot, rmarkdown, knitr, markdown, jmvcore,
         testthat (>= 3.0.0), withr, png, callr
-License: MIT + file LICENSE
-MD5sum: f367abae19ac5d990ee1d272777e7dd6
-Built: R 4.6.0; ; 2026-12-06 07:29:26 UTC; unix
+License: AGPL-3
+MD5sum: a4665b35b79e9ea4f06f676d2d7a7e37
+Built: R 4.6.0; ; 2026-12-06 10:57:36 UTC; unix
 File: jmv2gg_0.2.7.tgz
 
 Package: websocket

@@ -29,7 +29,7 @@ test_that("styling the generated code never loads styler into the converting ses
   # skip_if_not_installed() would load styler (and R.utils) into this session
   skip_if(!nzchar(system.file(package = "styler")) || !nzchar(system.file(package = "callr")), "styler or callr not installed")
   skip_if("R.utils" %in% loadedNamespaces(), "R.utils was already loaded by another test")
-  out <- convert_code('jmv::descriptives(data = d, vars = "y")', engine = "ggplot2")
+  out <- convert_code('jmv::descriptives(data = d, vars = "y")', engine = "ggplot2", style = list(styler = TRUE))
   expect_false("styler" %in% loadedNamespaces())
   expect_false("R.utils" %in% loadedNamespaces())
   expect_false(any(vapply(out$diagnostics, function(x) x$code == "styler_unavailable", logical(1))))
@@ -78,4 +78,14 @@ test_that("figure notes disclose plot types and pairwise comparisons the figure 
   expect_match(retired, "ggstatsplot before 0.12.0 then showed no pairwise comparisons, while 0.12.0 and later ignore it and show the significant ones; the ggplot2 figure draws only the significant ones.", fixed = TRUE)
   within <- convert_code('ggstatsplot::ggwithinstats(data = d, x = g, y = y, subject.id = id)', engine = "ggplot2")
   expect_match(flat(within), "showed the significant pairwise comparisons; the ggplot2 figure draws none", fixed = TRUE)
+})
+
+test_that("the jmv2gg.styler option sets the styler default; an explicit style option wins", {
+  withr::local_options(jmv2gg.styler = NULL)
+  expect_true(conversion_options(list(), list())$style$styler)
+  withr::local_options(jmv2gg.styler = FALSE)
+  expect_false(conversion_options(list(), list())$style$styler)
+  expect_true(conversion_options(list(styler = TRUE), list())$style$styler)
+  withr::local_options(jmv2gg.styler = "yes")
+  expect_error(conversion_options(list(), list()), "Invalid style option: styler")
 })

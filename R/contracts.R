@@ -9,7 +9,8 @@
 #' @param style Named presentation options: `stats` (statistics on the
 #'   figures, default `FALSE`), `palette` (`"nejm"`, `"okabe_ito"`, `"grey"`,
 #'   `"viridis"`), `grayscale`, `verbose` (full plain-language comments),
-#'   `headings` (R Markdown only), `styler`, `labels` (`"tidy"`, the default:
+#'   `headings` (R Markdown only), `styler` (tidy the code with the styler
+#'   package in a separate R process; default `getOption("jmv2gg.styler", TRUE)`), `labels` (`"tidy"`, the default:
 #'   column names tidied into figure text; `"names"`: the column names as they
 #'   are), `label_text` (`list(column = "label")`) and `level_text`
 #'   (`list(column = list(category = "label"))`).
@@ -147,7 +148,7 @@ conversion_options <- function(style, figures) {
     style <- style[setdiff(names(style), retired)]
   }
   s <- merge(list(stats = FALSE, palette = "nejm", grayscale = FALSE, theme = "apa7", verbose = TRUE,
-    headings = FALSE, styler = TRUE, labels = "tidy", label_text = list(), level_text = list()), style, "style")
+    headings = FALSE, styler = getOption("jmv2gg.styler", TRUE), labels = "tidy", label_text = list(), level_text = list()), style, "style")
   s <- check_label_options(s, style)
   for (n in c("stats", "grayscale", "verbose", "headings", "styler"))
     if (!is.logical(s[[n]]) || length(s[[n]]) != 1L || is.na(s[[n]])) stop("Invalid style option: ", n)

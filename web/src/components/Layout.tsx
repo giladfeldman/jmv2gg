@@ -6,6 +6,7 @@ export function SiteHeader({ onReset }: { onReset: () => void }) {
     <nav aria-label="Project links">
       <a href="https://github.com/giladfeldman/jmv2gg" target="_blank" rel="noreferrer">R package ↗</a>
       <a href="#how-it-works">How it works</a>
+      <a href="#about">About</a>
       <button className="text-button" onClick={onReset}>Clear workspace</button>
     </nav>
   </header>;

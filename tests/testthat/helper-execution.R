@@ -1,3 +1,8 @@
+# Conversions in the tests keep jmv2gg's own layout: with styler installed, each conversion
+# starts an R process for styler (about 25 s instead of 2 s, so R CMD check ran past an hour).
+# Tests of styling ask for it with style = list(styler = TRUE).
+options(jmv2gg.styler = FALSE)
+
 # Convert one analysis, then run the figure setup and its figure block on
 # `data` in a temporary folder. Returns the environment with every object the
 # generated code created (and `.work`, the folder with the saved figures).

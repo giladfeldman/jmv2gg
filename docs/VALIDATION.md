@@ -27,6 +27,28 @@ applied in descriptives, contingency tables, linear and logistic regression; not
 by jmv's ANOVA and ANCOVA, hence not by these figures; refused for correlations,
 t-tests, repeated measures and reliability.
 
+## Recorded release checks (0.2.7, before release)
+
+- Pinned BetterGG 0.2.4 (tag v0.2.4, commit 6798c44): bounded statistics without a leading
+  zero, no nonzero value printed as 0.00, raincloud layout. Its own checks: test floor 1146,
+  R CMD check with one deliberate note; a second-model check (Sonnet) reviewed its changes.
+- R suite (tools/check.R): 799 checks, 0 failures, 5 skips (no styler, no native oxipng,
+  C locale). The changed code snapshot (argument matrix) holds only BetterGG 0.2.4 figure
+  code; the Cramer's V test now expects the value without its leading zero.
+- `R CMD check --no-manual` with styler installed: Status OK (785 passed, 0 failed, 6
+  skips for the installed-package layout, oxipng and C locale), 621 s. Found during release:
+  with styler installed, every test conversion started a styler R process (about 25 s instead
+  of 2 s), so the check ran past an hour; the new option `jmv2gg.styler` lets the tests keep
+  jmv2gg's layout, and the styling tests ask for styler explicitly (a review then found one
+  styling test that had silently stopped styling; fixed).
+- vitest 51 passed (including the new About section test); typecheck and production build passed;
+  browser package rebuilt in the pinned WebR 0.6.0 container (manifest names BetterGG commit
+  6798c44), hash guard passed.
+- Local production build in a headless browser with the production headers: a real
+  conversion (36 s), a real PNG preview, no Content Security Policy violations, no
+  horizontal scroll at 360 px, About section, favicon and robots.txt served.
+- Licence changed to AGPL-3.0-only (versions before 2026-12-06 stay MIT), with CITATION.cff.
+
 ## Recorded release checks (0.2.6, before release)
 
 - Pinned BetterGG 0.2.3 (tag v0.2.3, commit 90228b1). Its own checks: 508 tests passed,

@@ -173,3 +173,18 @@ describe('version shown in the footer', () => {
     expect(layout).toContain(`jmv2gg · version ${pkg.version}`);
   });
 });
+
+describe('About section', () => {
+  it('carries the licence and citation block with the package version', async () => {
+    const { AboutPage, BIBTEX } = await import('../src/components/AboutPage');
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const html = renderToStaticMarkup(createElement(AboutPage));
+    expect(html).toContain('data-license-citation');
+    expect(html).toContain('AGPL-3.0-only');
+    expect(html).toContain(`(Version ${pkg.version})`);
+    expect(BIBTEX).toContain(`version = {${pkg.version}}`);
+    expect(BIBTEX).toContain('license = {AGPL-3.0-only}');
+    const header = readFileSync(new URL('../src/components/Layout.tsx', import.meta.url), 'utf8');
+    expect(header).toContain('href="#about"');
+  });
+});
