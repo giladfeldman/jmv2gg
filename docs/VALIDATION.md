@@ -17,7 +17,7 @@ universal statistical equivalence.
 
 ## Mapping contract
 
-See README "Figures per analysis" and R/map-groups.R, R/map-other.R. Statistics on
+See README "Figures per analysis" and R/map-groups.R, R/map-other.R, R/map-mediation.R. Statistics on
 figures (style stats = TRUE) are computed in the generated code; each one is tested
 against jmv's own result object (tests/testthat/test-figure-statistics*.R). Where a
 figure could not match the source (e.g. type II sums of squares in factorial designs,

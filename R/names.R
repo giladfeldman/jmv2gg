@@ -11,6 +11,8 @@ analysis_kind <- function(fn) {
     logRegBin = "logistic",
     linReg = "regression",
     reliability = "reliability",
+    med = , jammGLM = "mediation",
+    mod = , gamlj_lm = "moderation",
     sub("^grouped_", "grouped_", sub("^gg", "", fn))
   )
 }

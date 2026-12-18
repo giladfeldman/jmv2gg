@@ -51,6 +51,9 @@
         anova_1_data <- anova_1_input[!is.na(anova_1_input[["g"]]) & !is.na(anova_1_input[["y"]]), , drop = FALSE]
         anova_1_data[["g"]] <- droplevels(as.factor(anova_1_data[["g"]]))
       
+        # The rain sits in a lane left of each box (0.22 to the left, 0.11 either side).
+        anova_1_data$rain_x <- match(as.character(anova_1_data[["g"]]), levels(anova_1_data[["g"]])) - 0.22
+      
         # 2. Group sizes and the group mean shown as a labelled point.
         anova_1_groups <- split(anova_1_data[["y"]], anova_1_data[["g"]])
         anova_1_summary <- data.frame(
@@ -138,6 +141,71 @@
           rows
         }
       
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+      
         anova_1_limits <- NULL
         anova_1_values <- anova_1_data[["y"]]
         if (!is.null(anova_1_limits) && (min(anova_1_values) < anova_1_limits[1] || max(anova_1_values) > anova_1_limits[2])) {
@@ -145,6 +213,8 @@
         }
         anova_1_breaks <- figure_axis_breaks(anova_1_values, anova_1_limits)
         anova_1_span <- range(c(anova_1_breaks, if (is.null(anova_1_limits)) range(anova_1_values) else anova_1_limits))
+        anova_1_jitter <- figure_rain_jitter(anova_1_values, 0.11, NULL, NULL)
+        anova_1_ends <- figure_ends(anova_1_values, anova_1_limits)
         anova_1_space <- figure_rain_space(anova_1_span[1], anova_1_span[2],
           rows = 0L, groups = length(levels(anova_1_data[["g"]])), horizontal = FALSE
         )
@@ -156,12 +226,12 @@
           # cloud: the distribution of each group (half density)
           ggdist::stat_slab(ggplot2::aes(fill = g, group = g), colour = NA, adjust = 1,
             width = 0.5, justification = -0.25, alpha = 0.5, normalize = "groups") +
-          # rain: every observation as a dot at its exact value, filled with its outline colour
-          ggdist::stat_dots(ggplot2::aes(colour = g, group = g, fill = ggplot2::after_scale(colour)),
-            side = "left", justification = 1.2, scale = 0.45, alpha = 0.7, layout = "swarm",
-            # dots of one size (1.6 mm); a long stack of tied values overlaps its dots
-            binwidth = grid::unit(1.6, "mm"), overflow = "compress", family = figure_font,
-            show.legend = c(fill = FALSE)) +
+          # rain: every observation, jittered in a lane left of the box and, where values tie,
+          # up or down, never past the scale's ends (fixed seed: the same picture on every run;
+          # the values themselves are not changed)
+          ggplot2::geom_point(ggplot2::aes(x = rain_x, colour = g),
+            position = figure_jitter(anova_1_jitter$width, anova_1_jitter$height, y.ends = anova_1_ends),
+            size = 1.6, alpha = 0.5, stroke = 0, na.rm = TRUE) +
           # box: median and quartiles
           ggplot2::geom_boxplot(ggplot2::aes(group = g), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE) +
           # model-based confidence intervals
@@ -184,7 +254,9 @@
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "g", y = "y", colour = "g", title = NULL, subtitle = NULL, caption = NULL) +
           theme_figure() +
-          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank())
+          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank()) +
+          # a very small note under the figure when points were moved up or down
+          (if (anova_1_jitter$height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         anova_1_plot <- figure_relabel(anova_1_plot)
         figure_show(anova_1_plot)
         figure_save(anova_1_plot, "figures/anova_1-ggplot2")
@@ -274,26 +346,149 @@
           as.integer(df[["g"]]) + (as.integer(df[["h"]]) - (anova_1_k + 1) / 2) * anova_1_slot
         }
         anova_1_data$x_position <- anova_1_place(anova_1_data)
-        anova_1_data$rain_position <- anova_1_data$x_position - 0.2 * anova_1_slot
+        anova_1_data$rain_position <- anova_1_data$x_position - 0.25 * anova_1_slot
         anova_1_data$cell <- interaction(anova_1_data[c("g", "h")], drop = TRUE, lex.order = TRUE)
         anova_1_means$x_position <- anova_1_place(anova_1_means)
-        # Rain jitter: sideways; with few distinct outcome values (2 to 15, e.g. a 1-7 scale)
-        # also up and down by at most 0.15 of the smallest gap, so no point reaches the next value.
-        anova_1_values <- sort(unique(anova_1_data[["y"]]))
-        anova_1_few <- length(anova_1_values) >= 2L && length(anova_1_values) <= 15L
-        anova_1_jitter_width <- (if (anova_1_few) 0.1 else 0.06) * anova_1_slot
-        anova_1_jitter_height <- if (anova_1_few) 0.15 * min(diff(anova_1_values)) else 0
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+        anova_1_jitter <- figure_rain_jitter(anova_1_data[["y"]], 0.12 * anova_1_slot, NULL, NULL)
+        anova_1_jitter_width <- anova_1_jitter$width
+        anova_1_jitter_height <- anova_1_jitter$height
+        anova_1_ends <- figure_ends(anova_1_data[["y"]], NULL)
+        if (!is.null(anova_1_ends) && (min(anova_1_data[["y"]]) < anova_1_ends[1] || max(anova_1_data[["y"]]) > anova_1_ends[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
       
         # 4. The figure
         anova_1_plot <- ggplot2::ggplot(anova_1_data, ggplot2::aes(x = x_position, y = .data[["y"]])) +
           # cloud: the distribution of each cell (half density)
           ggdist::stat_slab(ggplot2::aes(fill = .data[["h"]], group = cell), orientation = "vertical",
-            side = "right", justification = 0, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
+            side = "right", justification = -0.1, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
             normalize = "groups") +
-          # rain: every observation, slightly jittered (fixed seed: reproducible)
+          # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)
           ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = .data[["h"]]),
-            position = ggplot2::position_jitter(width = anova_1_jitter_width, height = anova_1_jitter_height, seed = 1123),
-            size = 1.4, alpha = 0.5, stroke = 0) +
+            position = figure_jitter(anova_1_jitter_width, anova_1_jitter_height, y.ends = anova_1_ends),
+            size = 1.6, alpha = 0.5, stroke = 0) +
           # model means of each colour group joined across the x levels
           ggplot2::geom_line(data = anova_1_means,
             ggplot2::aes(x = x_position, y = emmean, colour = .data[["h"]], group = .data[["h"]]), inherit.aes = FALSE, linewidth = 0.6) +
@@ -303,6 +498,9 @@
           ggplot2::geom_point(data = anova_1_means, ggplot2::aes(x = x_position, y = emmean, fill = .data[["h"]]),
             inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6) +
           ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[["g"]])), labels = levels(anova_1_data[["g"]])) +
+          # the y axis covers the data (or the response scale): whole numbers of a short scale
+          ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
+            guide = ggplot2::guide_axis(cap = "both")) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "g", y = "y", title = NULL, colour = "h", fill = "h", subtitle = NULL) +
@@ -310,7 +508,9 @@
           ggplot2::theme(legend.position = "bottom", panel.grid.major.x = ggplot2::element_blank()) +
           # many or long level names are angled so they do not overlap
           (if (nlevels(anova_1_data[["g"]]) > 6L || sum(nchar(levels(anova_1_data[["g"]]))) > 60L)
-            ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)))
+            ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))) +
+          # a very small note under the figure when points were moved up or down
+          (if (anova_1_jitter_height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         anova_1_plot <- figure_relabel(anova_1_plot)
         figure_show(anova_1_plot)
         figure_save(anova_1_plot, "figures/anova_1-ggplot2")
@@ -404,32 +604,158 @@
           anova_1_slot <- 0.8 / anova_1_k
           anova_1_place <- function(df) as.integer(df[[anova_1_factors[1]]])
           anova_1_data$x_position <- anova_1_place(anova_1_data)
-          anova_1_data$rain_position <- anova_1_data$x_position - 0.2 * anova_1_slot
+          anova_1_data$rain_position <- anova_1_data$x_position - 0.25 * anova_1_slot
           anova_1_data$cell <- interaction(anova_1_data[anova_1_factors[1]], drop = TRUE, lex.order = TRUE)
           anova_1_means$x_position <- anova_1_place(anova_1_means)
-          # Rain jitter: sideways; with few distinct outcome values (2 to 15, e.g. a 1-7 scale)
-          # also up and down by at most 0.15 of the smallest gap, so no point reaches the next value.
-          anova_1_values <- sort(unique(anova_1_data[["y"]]))
-          anova_1_few <- length(anova_1_values) >= 2L && length(anova_1_values) <= 15L
-          anova_1_jitter_width <- (if (anova_1_few) 0.1 else 0.06) * anova_1_slot
-          anova_1_jitter_height <- if (anova_1_few) 0.15 * min(diff(anova_1_values)) else 0
+          # Axis breaks: inside the response scale when it is given, otherwise round numbers
+          # just covering the data (every whole number of a short rating scale).
+          figure_axis_breaks <- function(values, limits = NULL) {
+            if (!is.null(limits)) {
+              if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+              breaks <- pretty(limits)
+              return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+            }
+            span <- range(values, na.rm = TRUE)
+            if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+            breaks <- pretty(span)
+            low <- max(breaks[breaks <= span[1] + 1e-9])
+            high <- min(breaks[breaks >= span[2] - 1e-9])
+            breaks[breaks >= low & breaks <= high]
+          }
+      
+          # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+          # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+          # group centres below it. Text does not shrink with the data, so the room it
+          # needs is set in millimetres, not in data units. When the groups are closer
+          # than a label is wide, every second label goes one row lower.
+          figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                        groups = 1L, width = 150) {
+            panel <- if (horizontal) width else 90
+            row <- if (horizontal) 6.5 else 5.5
+            stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+            label <- if (horizontal) 27 else if (stagger) 11 else 7
+            gap <- 2.5
+            top <- if (rows > 0L) (gap + rows * row) / panel else 0
+            bottom <- if (labels) label / panel else 0
+            # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+            if (top + bottom > 0.75) top <- 0.75 - bottom
+            span <- high - low
+            if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+            total <- span / (1 - top - bottom)
+            lower <- stagger & seq_len(groups) %% 2L == 0L
+            list(
+              label_at = low - (2.5 + 4 * lower) * total / panel,
+              first_row = high + gap * total / panel,
+              row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+              limits = c(low - bottom * total, high + top * total)
+            )
+          }
+      
+          # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+          # sits one row above every bracket it overlaps or touches, so brackets that
+          # share no group can share a row and no label is drawn over another bracket.
+          figure_bracket_rows <- function(from, to) {
+            left <- pmin(from, to)
+            right <- pmax(from, to)
+            rows <- integer(length(left))
+            for (i in order(right - left, left, right)) {
+              below <- which(rows > 0L & left <= right[i] & right >= left[i])
+              rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+            }
+            rows
+          }
+      
+          # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+          # where values are tied, a little up and down (at most 0.2 of the step of a short
+          # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+          figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+            values <- values[is.finite(values)]
+            if (is.null(height)) {
+              levels <- sort(unique(values))
+              height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+                if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+            }
+            list(width = if (is.null(width)) lane else width, height = height)
+          }
+          # Within subjects: a fixed spread by each point's place in its condition (a
+          # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+          # line still joins its own points.
+          figure_rain_spread <- function(index, width, height) list(
+            x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+            y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+          # Jitter never draws a point past the scale: a point the jitter would move beyond
+          # an end (the response scale given, else the lowest or highest value) is mirrored
+          # back inside, so tied values at an end spread inward only. A value already outside
+          # the given scale is left where the jitter puts it (never moved onto another value).
+          figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+            ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+            for (i in 1:10) {
+              v <- ifelse(ok & v < lower, 2 * lower - v, v)
+              v <- ifelse(ok & v > upper, 2 * upper - v, v)
+            }
+            ifelse(ok, pmin(pmax(v, lower), upper), v)
+          }
+          figure_ends <- function(values, limits = NULL) limits
+          # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+          # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+          figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                    dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+            base <- if (is.null(dodge.width)) {
+              ggplot2::position_jitter(width = width, height = height, seed = seed)
+            } else {
+              ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+                dodge.width = dodge.width, seed = seed)
+            }
+            to_axis <- function(ends, scale) {
+              tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+              if (is.null(tr)) tr <- scale$trans
+              if (is.null(tr)) ends else sort(tr$transform(ends))
+            }
+            ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+              y0 <- data$y
+              x0 <- data$x
+              data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+              ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+              data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+              if (isTRUE(bound.x)) {
+                xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+                data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+              }
+              data
+            })
+          }
+          # A very small note under the figure when points were moved up or down.
+          figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+          figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+            plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+              hjust = 0.5, margin = ggplot2::margin(t = 4)))
+          anova_1_jitter <- figure_rain_jitter(anova_1_data[["y"]], 0.12 * anova_1_slot, NULL, NULL)
+          anova_1_jitter_width <- anova_1_jitter$width
+          anova_1_jitter_height <- anova_1_jitter$height
+          anova_1_ends <- figure_ends(anova_1_data[["y"]], NULL)
+          if (!is.null(anova_1_ends) && (min(anova_1_data[["y"]]) < anova_1_ends[1] || max(anova_1_data[["y"]]) > anova_1_ends[2])) {
+            stop("The data run outside the response scale given as y.limits.")
+          }
       
           # 4. The figure
           anova_1_plot <- ggplot2::ggplot(anova_1_data, ggplot2::aes(x = x_position, y = .data[["y"]])) +
             # cloud: the distribution of each cell (half density)
             ggdist::stat_slab(ggplot2::aes(fill = .data[[anova_1_factors[1]]], group = cell), orientation = "vertical",
-              side = "right", justification = 0, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
+              side = "right", justification = -0.1, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
               normalize = "groups") +
-            # rain: every observation, slightly jittered (fixed seed: reproducible)
+            # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)
             ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = .data[[anova_1_factors[1]]]),
-              position = ggplot2::position_jitter(width = anova_1_jitter_width, height = anova_1_jitter_height, seed = 1123),
-              size = 1.4, alpha = 0.5, stroke = 0) +
+              position = figure_jitter(anova_1_jitter_width, anova_1_jitter_height, y.ends = anova_1_ends),
+              size = 1.6, alpha = 0.5, stroke = 0) +
             # estimated marginal means with 95% confidence intervals
             ggplot2::geom_errorbar(data = anova_1_means, ggplot2::aes(x = x_position, ymin = lower.CL, ymax = upper.CL),
               inherit.aes = FALSE, width = 0.12 * anova_1_slot, linewidth = 0.6) +
             ggplot2::geom_point(data = anova_1_means, ggplot2::aes(x = x_position, y = emmean, fill = .data[[anova_1_factors[1]]]),
               inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6) +
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
+            # the y axis covers the data (or the response scale): whole numbers of a short scale
+            ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
+              guide = ggplot2::guide_axis(cap = "both")) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[1], fill = anova_1_factors[1], subtitle = NULL) +
@@ -437,7 +763,9 @@
             ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank()) +
             # many or long level names are angled so they do not overlap
             (if (nlevels(anova_1_data[[anova_1_factors[1]]]) > 6L || sum(nchar(levels(anova_1_data[[anova_1_factors[1]]]))) > 60L)
-              ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)))
+              ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))) +
+            # a very small note under the figure when points were moved up or down
+            (if (anova_1_jitter_height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         } else if (length(anova_1_factors) == 2L) {
           # 1. Data: complete cases of the outcome, factors and covariates.
           anova_1_data <- anova_1_input[stats::complete.cases(anova_1_input[, c("y", anova_1_factors[1], anova_1_factors[2], anova_1_covariates), drop = FALSE]), c("y", anova_1_factors[1], anova_1_factors[2], anova_1_covariates), drop = FALSE]
@@ -461,26 +789,149 @@
             as.integer(df[[anova_1_factors[1]]]) + (as.integer(df[[anova_1_factors[2]]]) - (anova_1_k + 1) / 2) * anova_1_slot
           }
           anova_1_data$x_position <- anova_1_place(anova_1_data)
-          anova_1_data$rain_position <- anova_1_data$x_position - 0.2 * anova_1_slot
+          anova_1_data$rain_position <- anova_1_data$x_position - 0.25 * anova_1_slot
           anova_1_data$cell <- interaction(anova_1_data[c(anova_1_factors[1], anova_1_factors[2])], drop = TRUE, lex.order = TRUE)
           anova_1_means$x_position <- anova_1_place(anova_1_means)
-          # Rain jitter: sideways; with few distinct outcome values (2 to 15, e.g. a 1-7 scale)
-          # also up and down by at most 0.15 of the smallest gap, so no point reaches the next value.
-          anova_1_values <- sort(unique(anova_1_data[["y"]]))
-          anova_1_few <- length(anova_1_values) >= 2L && length(anova_1_values) <= 15L
-          anova_1_jitter_width <- (if (anova_1_few) 0.1 else 0.06) * anova_1_slot
-          anova_1_jitter_height <- if (anova_1_few) 0.15 * min(diff(anova_1_values)) else 0
+          # Axis breaks: inside the response scale when it is given, otherwise round numbers
+          # just covering the data (every whole number of a short rating scale).
+          figure_axis_breaks <- function(values, limits = NULL) {
+            if (!is.null(limits)) {
+              if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+              breaks <- pretty(limits)
+              return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+            }
+            span <- range(values, na.rm = TRUE)
+            if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+            breaks <- pretty(span)
+            low <- max(breaks[breaks <= span[1] + 1e-9])
+            high <- min(breaks[breaks >= span[2] - 1e-9])
+            breaks[breaks >= low & breaks <= high]
+          }
+      
+          # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+          # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+          # group centres below it. Text does not shrink with the data, so the room it
+          # needs is set in millimetres, not in data units. When the groups are closer
+          # than a label is wide, every second label goes one row lower.
+          figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                        groups = 1L, width = 150) {
+            panel <- if (horizontal) width else 90
+            row <- if (horizontal) 6.5 else 5.5
+            stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+            label <- if (horizontal) 27 else if (stagger) 11 else 7
+            gap <- 2.5
+            top <- if (rows > 0L) (gap + rows * row) / panel else 0
+            bottom <- if (labels) label / panel else 0
+            # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+            if (top + bottom > 0.75) top <- 0.75 - bottom
+            span <- high - low
+            if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+            total <- span / (1 - top - bottom)
+            lower <- stagger & seq_len(groups) %% 2L == 0L
+            list(
+              label_at = low - (2.5 + 4 * lower) * total / panel,
+              first_row = high + gap * total / panel,
+              row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+              limits = c(low - bottom * total, high + top * total)
+            )
+          }
+      
+          # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+          # sits one row above every bracket it overlaps or touches, so brackets that
+          # share no group can share a row and no label is drawn over another bracket.
+          figure_bracket_rows <- function(from, to) {
+            left <- pmin(from, to)
+            right <- pmax(from, to)
+            rows <- integer(length(left))
+            for (i in order(right - left, left, right)) {
+              below <- which(rows > 0L & left <= right[i] & right >= left[i])
+              rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+            }
+            rows
+          }
+      
+          # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+          # where values are tied, a little up and down (at most 0.2 of the step of a short
+          # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+          figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+            values <- values[is.finite(values)]
+            if (is.null(height)) {
+              levels <- sort(unique(values))
+              height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+                if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+            }
+            list(width = if (is.null(width)) lane else width, height = height)
+          }
+          # Within subjects: a fixed spread by each point's place in its condition (a
+          # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+          # line still joins its own points.
+          figure_rain_spread <- function(index, width, height) list(
+            x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+            y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+          # Jitter never draws a point past the scale: a point the jitter would move beyond
+          # an end (the response scale given, else the lowest or highest value) is mirrored
+          # back inside, so tied values at an end spread inward only. A value already outside
+          # the given scale is left where the jitter puts it (never moved onto another value).
+          figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+            ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+            for (i in 1:10) {
+              v <- ifelse(ok & v < lower, 2 * lower - v, v)
+              v <- ifelse(ok & v > upper, 2 * upper - v, v)
+            }
+            ifelse(ok, pmin(pmax(v, lower), upper), v)
+          }
+          figure_ends <- function(values, limits = NULL) limits
+          # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+          # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+          figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                    dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+            base <- if (is.null(dodge.width)) {
+              ggplot2::position_jitter(width = width, height = height, seed = seed)
+            } else {
+              ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+                dodge.width = dodge.width, seed = seed)
+            }
+            to_axis <- function(ends, scale) {
+              tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+              if (is.null(tr)) tr <- scale$trans
+              if (is.null(tr)) ends else sort(tr$transform(ends))
+            }
+            ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+              y0 <- data$y
+              x0 <- data$x
+              data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+              ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+              data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+              if (isTRUE(bound.x)) {
+                xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+                data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+              }
+              data
+            })
+          }
+          # A very small note under the figure when points were moved up or down.
+          figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+          figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+            plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+              hjust = 0.5, margin = ggplot2::margin(t = 4)))
+          anova_1_jitter <- figure_rain_jitter(anova_1_data[["y"]], 0.12 * anova_1_slot, NULL, NULL)
+          anova_1_jitter_width <- anova_1_jitter$width
+          anova_1_jitter_height <- anova_1_jitter$height
+          anova_1_ends <- figure_ends(anova_1_data[["y"]], NULL)
+          if (!is.null(anova_1_ends) && (min(anova_1_data[["y"]]) < anova_1_ends[1] || max(anova_1_data[["y"]]) > anova_1_ends[2])) {
+            stop("The data run outside the response scale given as y.limits.")
+          }
       
           # 4. The figure
           anova_1_plot <- ggplot2::ggplot(anova_1_data, ggplot2::aes(x = x_position, y = .data[["y"]])) +
             # cloud: the distribution of each cell (half density)
             ggdist::stat_slab(ggplot2::aes(fill = .data[[anova_1_factors[2]]], group = cell), orientation = "vertical",
-              side = "right", justification = 0, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
+              side = "right", justification = -0.1, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
               normalize = "groups") +
-            # rain: every observation, slightly jittered (fixed seed: reproducible)
+            # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)
             ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = .data[[anova_1_factors[2]]]),
-              position = ggplot2::position_jitter(width = anova_1_jitter_width, height = anova_1_jitter_height, seed = 1123),
-              size = 1.4, alpha = 0.5, stroke = 0) +
+              position = figure_jitter(anova_1_jitter_width, anova_1_jitter_height, y.ends = anova_1_ends),
+              size = 1.6, alpha = 0.5, stroke = 0) +
             # model means of each colour group joined across the x levels
             ggplot2::geom_line(data = anova_1_means,
               ggplot2::aes(x = x_position, y = emmean, colour = .data[[anova_1_factors[2]]], group = .data[[anova_1_factors[2]]]), inherit.aes = FALSE, linewidth = 0.6) +
@@ -490,6 +941,9 @@
             ggplot2::geom_point(data = anova_1_means, ggplot2::aes(x = x_position, y = emmean, fill = .data[[anova_1_factors[2]]]),
               inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6) +
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
+            # the y axis covers the data (or the response scale): whole numbers of a short scale
+            ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
+              guide = ggplot2::guide_axis(cap = "both")) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[2], fill = anova_1_factors[2], subtitle = NULL) +
@@ -497,7 +951,9 @@
             ggplot2::theme(legend.position = "bottom", panel.grid.major.x = ggplot2::element_blank()) +
             # many or long level names are angled so they do not overlap
             (if (nlevels(anova_1_data[[anova_1_factors[1]]]) > 6L || sum(nchar(levels(anova_1_data[[anova_1_factors[1]]]))) > 60L)
-              ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)))
+              ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))) +
+            # a very small note under the figure when points were moved up or down
+            (if (anova_1_jitter_height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         } else {
           # 1. Data: complete cases of the outcome, factors and covariates.
           anova_1_data <- anova_1_input[stats::complete.cases(anova_1_input[, c("y", anova_1_factors[1], anova_1_factors[2], anova_1_factors[3], anova_1_covariates), drop = FALSE]), c("y", anova_1_factors[1], anova_1_factors[2], anova_1_factors[3], anova_1_covariates), drop = FALSE]
@@ -521,26 +977,149 @@
             as.integer(df[[anova_1_factors[1]]]) + (as.integer(df[[anova_1_factors[2]]]) - (anova_1_k + 1) / 2) * anova_1_slot
           }
           anova_1_data$x_position <- anova_1_place(anova_1_data)
-          anova_1_data$rain_position <- anova_1_data$x_position - 0.2 * anova_1_slot
+          anova_1_data$rain_position <- anova_1_data$x_position - 0.25 * anova_1_slot
           anova_1_data$cell <- interaction(anova_1_data[c(anova_1_factors[1], anova_1_factors[2], anova_1_factors[3])], drop = TRUE, lex.order = TRUE)
           anova_1_means$x_position <- anova_1_place(anova_1_means)
-          # Rain jitter: sideways; with few distinct outcome values (2 to 15, e.g. a 1-7 scale)
-          # also up and down by at most 0.15 of the smallest gap, so no point reaches the next value.
-          anova_1_values <- sort(unique(anova_1_data[["y"]]))
-          anova_1_few <- length(anova_1_values) >= 2L && length(anova_1_values) <= 15L
-          anova_1_jitter_width <- (if (anova_1_few) 0.1 else 0.06) * anova_1_slot
-          anova_1_jitter_height <- if (anova_1_few) 0.15 * min(diff(anova_1_values)) else 0
+          # Axis breaks: inside the response scale when it is given, otherwise round numbers
+          # just covering the data (every whole number of a short rating scale).
+          figure_axis_breaks <- function(values, limits = NULL) {
+            if (!is.null(limits)) {
+              if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+              breaks <- pretty(limits)
+              return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+            }
+            span <- range(values, na.rm = TRUE)
+            if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+            breaks <- pretty(span)
+            low <- max(breaks[breaks <= span[1] + 1e-9])
+            high <- min(breaks[breaks >= span[2] - 1e-9])
+            breaks[breaks >= low & breaks <= high]
+          }
+      
+          # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+          # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+          # group centres below it. Text does not shrink with the data, so the room it
+          # needs is set in millimetres, not in data units. When the groups are closer
+          # than a label is wide, every second label goes one row lower.
+          figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                        groups = 1L, width = 150) {
+            panel <- if (horizontal) width else 90
+            row <- if (horizontal) 6.5 else 5.5
+            stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+            label <- if (horizontal) 27 else if (stagger) 11 else 7
+            gap <- 2.5
+            top <- if (rows > 0L) (gap + rows * row) / panel else 0
+            bottom <- if (labels) label / panel else 0
+            # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+            if (top + bottom > 0.75) top <- 0.75 - bottom
+            span <- high - low
+            if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+            total <- span / (1 - top - bottom)
+            lower <- stagger & seq_len(groups) %% 2L == 0L
+            list(
+              label_at = low - (2.5 + 4 * lower) * total / panel,
+              first_row = high + gap * total / panel,
+              row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+              limits = c(low - bottom * total, high + top * total)
+            )
+          }
+      
+          # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+          # sits one row above every bracket it overlaps or touches, so brackets that
+          # share no group can share a row and no label is drawn over another bracket.
+          figure_bracket_rows <- function(from, to) {
+            left <- pmin(from, to)
+            right <- pmax(from, to)
+            rows <- integer(length(left))
+            for (i in order(right - left, left, right)) {
+              below <- which(rows > 0L & left <= right[i] & right >= left[i])
+              rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+            }
+            rows
+          }
+      
+          # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+          # where values are tied, a little up and down (at most 0.2 of the step of a short
+          # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+          figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+            values <- values[is.finite(values)]
+            if (is.null(height)) {
+              levels <- sort(unique(values))
+              height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+                if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+            }
+            list(width = if (is.null(width)) lane else width, height = height)
+          }
+          # Within subjects: a fixed spread by each point's place in its condition (a
+          # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+          # line still joins its own points.
+          figure_rain_spread <- function(index, width, height) list(
+            x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+            y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+          # Jitter never draws a point past the scale: a point the jitter would move beyond
+          # an end (the response scale given, else the lowest or highest value) is mirrored
+          # back inside, so tied values at an end spread inward only. A value already outside
+          # the given scale is left where the jitter puts it (never moved onto another value).
+          figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+            ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+            for (i in 1:10) {
+              v <- ifelse(ok & v < lower, 2 * lower - v, v)
+              v <- ifelse(ok & v > upper, 2 * upper - v, v)
+            }
+            ifelse(ok, pmin(pmax(v, lower), upper), v)
+          }
+          figure_ends <- function(values, limits = NULL) limits
+          # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+          # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+          figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                    dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+            base <- if (is.null(dodge.width)) {
+              ggplot2::position_jitter(width = width, height = height, seed = seed)
+            } else {
+              ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+                dodge.width = dodge.width, seed = seed)
+            }
+            to_axis <- function(ends, scale) {
+              tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+              if (is.null(tr)) tr <- scale$trans
+              if (is.null(tr)) ends else sort(tr$transform(ends))
+            }
+            ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+              y0 <- data$y
+              x0 <- data$x
+              data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+              ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+              data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+              if (isTRUE(bound.x)) {
+                xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+                data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+              }
+              data
+            })
+          }
+          # A very small note under the figure when points were moved up or down.
+          figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+          figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+            plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+              hjust = 0.5, margin = ggplot2::margin(t = 4)))
+          anova_1_jitter <- figure_rain_jitter(anova_1_data[["y"]], 0.12 * anova_1_slot, NULL, NULL)
+          anova_1_jitter_width <- anova_1_jitter$width
+          anova_1_jitter_height <- anova_1_jitter$height
+          anova_1_ends <- figure_ends(anova_1_data[["y"]], NULL)
+          if (!is.null(anova_1_ends) && (min(anova_1_data[["y"]]) < anova_1_ends[1] || max(anova_1_data[["y"]]) > anova_1_ends[2])) {
+            stop("The data run outside the response scale given as y.limits.")
+          }
       
           # 4. The figure
           anova_1_plot <- ggplot2::ggplot(anova_1_data, ggplot2::aes(x = x_position, y = .data[["y"]])) +
             # cloud: the distribution of each cell (half density)
             ggdist::stat_slab(ggplot2::aes(fill = .data[[anova_1_factors[2]]], group = cell), orientation = "vertical",
-              side = "right", justification = 0, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
+              side = "right", justification = -0.1, width = anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
               normalize = "groups") +
-            # rain: every observation, slightly jittered (fixed seed: reproducible)
+            # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)
             ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = .data[[anova_1_factors[2]]]),
-              position = ggplot2::position_jitter(width = anova_1_jitter_width, height = anova_1_jitter_height, seed = 1123),
-              size = 1.4, alpha = 0.5, stroke = 0) +
+              position = figure_jitter(anova_1_jitter_width, anova_1_jitter_height, y.ends = anova_1_ends),
+              size = 1.6, alpha = 0.5, stroke = 0) +
             # model means of each colour group joined across the x levels
             ggplot2::geom_line(data = anova_1_means,
               ggplot2::aes(x = x_position, y = emmean, colour = .data[[anova_1_factors[2]]], group = .data[[anova_1_factors[2]]]), inherit.aes = FALSE, linewidth = 0.6) +
@@ -550,6 +1129,9 @@
             ggplot2::geom_point(data = anova_1_means, ggplot2::aes(x = x_position, y = emmean, fill = .data[[anova_1_factors[2]]]),
               inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6) +
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
+            # the y axis covers the data (or the response scale): whole numbers of a short scale
+            ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
+              guide = ggplot2::guide_axis(cap = "both")) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[2], fill = anova_1_factors[2], subtitle = NULL) +
@@ -558,7 +1140,9 @@
             # many or long level names are angled so they do not overlap
             (if (nlevels(anova_1_data[[anova_1_factors[1]]]) > 6L || sum(nchar(levels(anova_1_data[[anova_1_factors[1]]]))) > 60L)
               ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))) +
-            ggplot2::facet_wrap(ggplot2::vars(.data[[anova_1_factors[3]]]), labeller = ggplot2::label_wrap_gen(width = 30))
+            ggplot2::facet_wrap(ggplot2::vars(.data[[anova_1_factors[3]]]), labeller = ggplot2::label_wrap_gen(width = 30)) +
+            # a very small note under the figure when points were moved up or down
+            (if (anova_1_jitter_height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         }
         anova_1_plot <- figure_relabel(anova_1_plot)
         figure_show(anova_1_plot)
@@ -642,11 +1226,7 @@
         ttest_1_1_levels <- levels(ttest_1_1_data[["measure"]])
         ttest_1_1_position <- match(as.character(ttest_1_1_data[["measure"]]), ttest_1_1_levels)
         ttest_1_1_mirror <- length(ttest_1_1_levels) == 2L
-        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
-        # condition, so tied values show as a row of points; the values are not moved.
         ttest_1_1_index <- stats::ave(seq_along(ttest_1_1_position), ttest_1_1_position, FUN = seq_along)
-        ttest_1_1_data$rain_x <- ttest_1_1_position + ifelse(ttest_1_1_mirror & ttest_1_1_position == 1L, 0.22, -0.22) +
-          (((ttest_1_1_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
         # two decimals, more where two would show a nonzero value as 0.00
@@ -686,7 +1266,7 @@
         }
         # Subject lines are drawn only for two conditions.
         ttest_1_1_subject_lines <- if (ttest_1_1_mirror) {
-          ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
+          ggplot2::geom_path(ggplot2::aes(x = rain_x, y = rain_y), alpha = 0.5, linetype = "dashed")
         }
       
         # 3. Layout: the y axis covers the data (or the response scale); the labels of the
@@ -749,6 +1329,71 @@
           rows
         }
       
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+      
         ttest_1_1_limits <- NULL
         ttest_1_1_values <- ttest_1_1_data[["value"]]
         if (!is.null(ttest_1_1_limits) && (min(ttest_1_1_values) < ttest_1_1_limits[1] || max(ttest_1_1_values) > ttest_1_1_limits[2])) {
@@ -756,18 +1401,28 @@
         }
         ttest_1_1_breaks <- figure_axis_breaks(ttest_1_1_values, ttest_1_1_limits)
         ttest_1_1_span <- range(c(ttest_1_1_breaks, if (is.null(ttest_1_1_limits)) range(ttest_1_1_values) else ttest_1_1_limits))
+        ttest_1_1_jitter <- figure_rain_jitter(ttest_1_1_values, 0.11, NULL, NULL)
+        ttest_1_1_ends <- figure_ends(ttest_1_1_values, ttest_1_1_limits)
         ttest_1_1_space <- figure_rain_space(ttest_1_1_span[1], ttest_1_1_span[2],
           rows = 0L, groups = length(ttest_1_1_levels), horizontal = FALSE
         )
         ttest_1_1_summary$label_at <- ttest_1_1_space$label_at
         ttest_1_1_room <- data.frame(level = factor(ttest_1_1_levels[1], levels = ttest_1_1_levels), value = ttest_1_1_space$limits)
+        # Each point moves across its lane by a fixed amount set by its place in its condition
+        # (no random numbers), and up or down a little where values are tied, so tied values
+        # never line up (mirrored back inside at the scale's ends); each subject's line joins its own points. Drawing only.
+        ttest_1_1_spread <- figure_rain_spread(ttest_1_1_index, ttest_1_1_jitter$width, ttest_1_1_jitter$height)
+        ttest_1_1_data$rain_x <- ttest_1_1_position + ifelse(ttest_1_1_mirror & ttest_1_1_position == 1L, 0.22, -0.22) + ttest_1_1_spread$x
+        ttest_1_1_ends <- if (is.null(ttest_1_1_ends)) range(ttest_1_1_data[["value"]]) else ttest_1_1_ends
+        ttest_1_1_data$rain_y <- figure_inside(ttest_1_1_data[["value"]] + ttest_1_1_spread$y, ttest_1_1_ends[1], ttest_1_1_ends[2],
+          ttest_1_1_data[["value"]])
       
         # 4. The figure
         ttest_1_1_plot <- ggplot2::ggplot(ttest_1_1_data, ggplot2::aes(x = measure, y = value, group = subject)) +
           # cloud: the distribution in each condition (half density)
           ttest_1_1_clouds +
           # rain: every observation
-          ggplot2::geom_point(ggplot2::aes(x = rain_x, colour = measure), size = 2, alpha = 0.5, na.rm = TRUE) +
+          ggplot2::geom_point(ggplot2::aes(x = rain_x, y = rain_y, colour = measure), size = 1.6, alpha = 0.5, stroke = 0, na.rm = TRUE) +
           # box: median and quartiles
           ggplot2::geom_boxplot(ggplot2::aes(group = measure), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE) +
           # two conditions: each subject's values joined by a dashed line
@@ -791,7 +1446,9 @@
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "measure", y = "value", colour = "measure", title = NULL, subtitle = NULL, caption = NULL) +
           theme_figure() +
-          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank())
+          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank()) +
+          # a very small note under the figure when points were moved up or down
+          (if (ttest_1_1_jitter$height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         ttest_1_1_plot <- figure_relabel(ttest_1_1_plot)
         figure_show(ttest_1_1_plot)
         figure_save(ttest_1_1_plot, "figures/ttest_1-ggplot2-pre-post")
@@ -827,11 +1484,7 @@
         ttest_1_2_levels <- levels(ttest_1_2_data[["measure"]])
         ttest_1_2_position <- match(as.character(ttest_1_2_data[["measure"]]), ttest_1_2_levels)
         ttest_1_2_mirror <- length(ttest_1_2_levels) == 2L
-        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
-        # condition, so tied values show as a row of points; the values are not moved.
         ttest_1_2_index <- stats::ave(seq_along(ttest_1_2_position), ttest_1_2_position, FUN = seq_along)
-        ttest_1_2_data$rain_x <- ttest_1_2_position + ifelse(ttest_1_2_mirror & ttest_1_2_position == 1L, 0.22, -0.22) +
-          (((ttest_1_2_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
         # two decimals, more where two would show a nonzero value as 0.00
@@ -871,7 +1524,7 @@
         }
         # Subject lines are drawn only for two conditions.
         ttest_1_2_subject_lines <- if (ttest_1_2_mirror) {
-          ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
+          ggplot2::geom_path(ggplot2::aes(x = rain_x, y = rain_y), alpha = 0.5, linetype = "dashed")
         }
       
         # 3. Layout: the y axis covers the data (or the response scale); the labels of the
@@ -934,6 +1587,71 @@
           rows
         }
       
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+      
         ttest_1_2_limits <- NULL
         ttest_1_2_values <- ttest_1_2_data[["value"]]
         if (!is.null(ttest_1_2_limits) && (min(ttest_1_2_values) < ttest_1_2_limits[1] || max(ttest_1_2_values) > ttest_1_2_limits[2])) {
@@ -941,18 +1659,28 @@
         }
         ttest_1_2_breaks <- figure_axis_breaks(ttest_1_2_values, ttest_1_2_limits)
         ttest_1_2_span <- range(c(ttest_1_2_breaks, if (is.null(ttest_1_2_limits)) range(ttest_1_2_values) else ttest_1_2_limits))
+        ttest_1_2_jitter <- figure_rain_jitter(ttest_1_2_values, 0.11, NULL, NULL)
+        ttest_1_2_ends <- figure_ends(ttest_1_2_values, ttest_1_2_limits)
         ttest_1_2_space <- figure_rain_space(ttest_1_2_span[1], ttest_1_2_span[2],
           rows = 0L, groups = length(ttest_1_2_levels), horizontal = FALSE
         )
         ttest_1_2_summary$label_at <- ttest_1_2_space$label_at
         ttest_1_2_room <- data.frame(level = factor(ttest_1_2_levels[1], levels = ttest_1_2_levels), value = ttest_1_2_space$limits)
+        # Each point moves across its lane by a fixed amount set by its place in its condition
+        # (no random numbers), and up or down a little where values are tied, so tied values
+        # never line up (mirrored back inside at the scale's ends); each subject's line joins its own points. Drawing only.
+        ttest_1_2_spread <- figure_rain_spread(ttest_1_2_index, ttest_1_2_jitter$width, ttest_1_2_jitter$height)
+        ttest_1_2_data$rain_x <- ttest_1_2_position + ifelse(ttest_1_2_mirror & ttest_1_2_position == 1L, 0.22, -0.22) + ttest_1_2_spread$x
+        ttest_1_2_ends <- if (is.null(ttest_1_2_ends)) range(ttest_1_2_data[["value"]]) else ttest_1_2_ends
+        ttest_1_2_data$rain_y <- figure_inside(ttest_1_2_data[["value"]] + ttest_1_2_spread$y, ttest_1_2_ends[1], ttest_1_2_ends[2],
+          ttest_1_2_data[["value"]])
       
         # 4. The figure
         ttest_1_2_plot <- ggplot2::ggplot(ttest_1_2_data, ggplot2::aes(x = measure, y = value, group = subject)) +
           # cloud: the distribution in each condition (half density)
           ttest_1_2_clouds +
           # rain: every observation
-          ggplot2::geom_point(ggplot2::aes(x = rain_x, colour = measure), size = 2, alpha = 0.5, na.rm = TRUE) +
+          ggplot2::geom_point(ggplot2::aes(x = rain_x, y = rain_y, colour = measure), size = 1.6, alpha = 0.5, stroke = 0, na.rm = TRUE) +
           # box: median and quartiles
           ggplot2::geom_boxplot(ggplot2::aes(group = measure), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE) +
           # two conditions: each subject's values joined by a dashed line
@@ -976,7 +1704,9 @@
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "measure", y = "value", colour = "measure", title = NULL, subtitle = NULL, caption = NULL) +
           theme_figure() +
-          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank())
+          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank()) +
+          # a very small note under the figure when points were moved up or down
+          (if (ttest_1_2_jitter$height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         ttest_1_2_plot <- figure_relabel(ttest_1_2_plot)
         figure_show(ttest_1_2_plot)
         figure_save(ttest_1_2_plot, "figures/ttest_1-ggplot2-pre-mid")
@@ -1073,26 +1803,149 @@
           as.integer(df[["time"]]) + (as.integer(df[["h"]]) - (rm_anova_1_k + 1) / 2) * rm_anova_1_slot
         }
         rm_anova_1_data$x_position <- rm_anova_1_place(rm_anova_1_data)
-        rm_anova_1_data$rain_position <- rm_anova_1_data$x_position - 0.2 * rm_anova_1_slot
+        rm_anova_1_data$rain_position <- rm_anova_1_data$x_position - 0.25 * rm_anova_1_slot
         rm_anova_1_data$cell <- interaction(rm_anova_1_data[c("time", "h")], drop = TRUE, lex.order = TRUE)
         rm_anova_1_means$x_position <- rm_anova_1_place(rm_anova_1_means)
-        # Rain jitter: sideways; with few distinct outcome values (2 to 15, e.g. a 1-7 scale)
-        # also up and down by at most 0.15 of the smallest gap, so no point reaches the next value.
-        rm_anova_1_values <- sort(unique(rm_anova_1_data[["value"]]))
-        rm_anova_1_few <- length(rm_anova_1_values) >= 2L && length(rm_anova_1_values) <= 15L
-        rm_anova_1_jitter_width <- (if (rm_anova_1_few) 0.1 else 0.06) * rm_anova_1_slot
-        rm_anova_1_jitter_height <- if (rm_anova_1_few) 0.15 * min(diff(rm_anova_1_values)) else 0
+        # Axis breaks: inside the response scale when it is given, otherwise round numbers
+        # just covering the data (every whole number of a short rating scale).
+        figure_axis_breaks <- function(values, limits = NULL) {
+          if (!is.null(limits)) {
+            if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))
+            breaks <- pretty(limits)
+            return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])
+          }
+          span <- range(values, na.rm = TRUE)
+          if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))
+          breaks <- pretty(span)
+          low <- max(breaks[breaks <= span[1] + 1e-9])
+          high <- min(breaks[breaks >= span[2] - 1e-9])
+          breaks[breaks >= low & breaks <= high]
+        }
+      
+        # Room for the statistics, in shares of a panel of reference size (90 mm tall,
+        # 150 mm wide): rows of pairwise brackets above the data, the labels of the
+        # group centres below it. Text does not shrink with the data, so the room it
+        # needs is set in millimetres, not in data units. When the groups are closer
+        # than a label is wide, every second label goes one row lower.
+        figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,
+                                      groups = 1L, width = 150) {
+          panel <- if (horizontal) width else 90
+          row <- if (horizontal) 6.5 else 5.5
+          stagger <- labels && !horizontal && groups > 1L && width / groups < 26
+          label <- if (horizontal) 27 else if (stagger) 11 else 7
+          gap <- 2.5
+          top <- if (rows > 0L) (gap + rows * row) / panel else 0
+          bottom <- if (labels) label / panel else 0
+          # beyond 75% of the panel the rows are squeezed (draw the figure taller)
+          if (top + bottom > 0.75) top <- 0.75 - bottom
+          span <- high - low
+          if (!is.finite(span) || span <= 0) span <- max(1, abs(high))
+          total <- span / (1 - top - bottom)
+          lower <- stagger & seq_len(groups) %% 2L == 0L
+          list(
+            label_at = low - (2.5 + 4 * lower) * total / panel,
+            first_row = high + gap * total / panel,
+            row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,
+            limits = c(low - bottom * total, high + top * total)
+          )
+        }
+      
+        # Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket
+        # sits one row above every bracket it overlaps or touches, so brackets that
+        # share no group can share a row and no label is drawn over another bracket.
+        figure_bracket_rows <- function(from, to) {
+          left <- pmin(from, to)
+          right <- pmax(from, to)
+          rows <- integer(length(left))
+          for (i in order(right - left, left, right)) {
+            below <- which(rows > 0L & left <= right[i] & right >= left[i])
+            rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L
+          }
+          rows
+        }
+      
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+        rm_anova_1_jitter <- figure_rain_jitter(rm_anova_1_data[["value"]], 0.12 * rm_anova_1_slot, NULL, NULL)
+        rm_anova_1_jitter_width <- rm_anova_1_jitter$width
+        rm_anova_1_jitter_height <- rm_anova_1_jitter$height
+        rm_anova_1_ends <- figure_ends(rm_anova_1_data[["value"]], NULL)
+        if (!is.null(rm_anova_1_ends) && (min(rm_anova_1_data[["value"]]) < rm_anova_1_ends[1] || max(rm_anova_1_data[["value"]]) > rm_anova_1_ends[2])) {
+          stop("The data run outside the response scale given as y.limits.")
+        }
       
         # 4. The figure
         rm_anova_1_plot <- ggplot2::ggplot(rm_anova_1_data, ggplot2::aes(x = x_position, y = .data[["value"]])) +
           # cloud: the distribution of each cell (half density)
           ggdist::stat_slab(ggplot2::aes(fill = .data[["h"]], group = cell), orientation = "vertical",
-            side = "right", justification = 0, width = rm_anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
+            side = "right", justification = -0.1, width = rm_anova_1_slot, scale = 0.45, colour = NA, alpha = 0.5,
             normalize = "groups") +
-          # rain: every observation, slightly jittered (fixed seed: reproducible)
+          # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)
           ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = .data[["h"]]),
-            position = ggplot2::position_jitter(width = rm_anova_1_jitter_width, height = rm_anova_1_jitter_height, seed = 1123),
-            size = 1.4, alpha = 0.5, stroke = 0) +
+            position = figure_jitter(rm_anova_1_jitter_width, rm_anova_1_jitter_height, y.ends = rm_anova_1_ends),
+            size = 1.6, alpha = 0.5, stroke = 0) +
           # model means of each colour group joined across the x levels
           ggplot2::geom_line(data = rm_anova_1_means,
             ggplot2::aes(x = x_position, y = emmean, colour = .data[["h"]], group = .data[["h"]]), inherit.aes = FALSE, linewidth = 0.6) +
@@ -1102,6 +1955,9 @@
           ggplot2::geom_point(data = rm_anova_1_means, ggplot2::aes(x = x_position, y = emmean, fill = .data[["h"]]),
             inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6) +
           ggplot2::scale_x_continuous(breaks = seq_len(nlevels(rm_anova_1_data[["time"]])), labels = levels(rm_anova_1_data[["time"]])) +
+          # the y axis covers the data (or the response scale): whole numbers of a short scale
+          ggplot2::scale_y_continuous(breaks = figure_axis_breaks(rm_anova_1_data[["value"]], NULL),
+            guide = ggplot2::guide_axis(cap = "both")) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "time", y = "value", title = NULL, colour = "h", fill = "h", subtitle = NULL) +
@@ -1109,7 +1965,9 @@
           ggplot2::theme(legend.position = "bottom", panel.grid.major.x = ggplot2::element_blank()) +
           # many or long level names are angled so they do not overlap
           (if (nlevels(rm_anova_1_data[["time"]]) > 6L || sum(nchar(levels(rm_anova_1_data[["time"]]))) > 60L)
-            ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)))
+            ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1))) +
+          # a very small note under the figure when points were moved up or down
+          (if (rm_anova_1_jitter_height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         rm_anova_1_plot <- figure_relabel(rm_anova_1_plot)
         figure_show(rm_anova_1_plot)
         figure_save(rm_anova_1_plot, "figures/rm_anova_1-ggplot2")
@@ -1160,48 +2018,69 @@
         if (is.numeric(descriptives_1_input[["y"]]) && any(!is.na(descriptives_1_input[["y"]])) && all(descriptives_1_input[["y"]] %in% c(0, 1, NA))) {
           # 1. Data: complete cases; "y" must hold only 0 and 1 (FALSE/TRUE count as 0/1).
           descriptives_1_1_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("y", "h", "descriptives_1_case_weight"), drop = FALSE]), c("y", "h", "descriptives_1_case_weight"), drop = FALSE]
-          descriptives_1_1_y <- as.numeric(descriptives_1_1_data[["y"]])
-          if (!all(descriptives_1_1_y %in% c(0, 1))) stop("BetterGG: ", "y", " must contain only 0 and 1 (or FALSE/TRUE).")
+          descriptives_1_1_y <- if (is.numeric(descriptives_1_1_data[["y"]]) || is.logical(descriptives_1_1_data[["y"]])) as.numeric(descriptives_1_1_data[["y"]]) else NA
+          if (!all(descriptives_1_1_y %in% c(0, 1))) stop("BetterGG: ", "y", " must contain only 0 and 1 (or FALSE/TRUE); for categories, name the one counted with success =.")
           descriptives_1_1_weight <- descriptives_1_1_data[["descriptives_1_case_weight"]] # frequency weights
           if (any(descriptives_1_1_weight < 0)) stop("BetterGG: weights must not be negative.")
           descriptives_1_1_group <- droplevels(as.factor(descriptives_1_1_data[["h"]]))
+          descriptives_1_1_colour <- factor(rep("", nrow(descriptives_1_1_data)))
       
-          # 2. Proportion of 1s in each group and its Wilson score interval
+          # 2. Proportion of 1s in each condition and its Wilson score interval
           # (the interval of prop.test() without continuity correction).
           descriptives_1_1_z <- stats::qnorm(1 - (1 - 0.95) / 2)
-          descriptives_1_1_summary <- do.call(rbind, lapply(levels(descriptives_1_1_group), function(level) {
-            keep <- descriptives_1_1_group == level
+          descriptives_1_1_cells <- expand.grid(level = levels(descriptives_1_1_group), colour_level = levels(descriptives_1_1_colour), stringsAsFactors = FALSE)
+          descriptives_1_1_summary <- do.call(rbind, lapply(seq_len(nrow(descriptives_1_1_cells)), function(i) {
+            keep <- descriptives_1_1_group == descriptives_1_1_cells$level[i] & descriptives_1_1_colour == descriptives_1_1_cells$colour_level[i]
+            if (!any(keep)) return(NULL) # a combination with no cases is left out
             n <- sum(descriptives_1_1_weight[keep])
-            if (n <= 0) stop("BetterGG: group \"", level, "\" has no weighted cases.")
+            if (n <= 0) stop("BetterGG: group \"", descriptives_1_1_cells$level[i], "\" has no weighted cases.")
             p <- sum(descriptives_1_1_weight[keep] * descriptives_1_1_y[keep]) / n
             z <- descriptives_1_1_z
             centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
             half <- z / (1 + z^2 / n) * sqrt(p * (1 - p) / n + z^2 / (4 * n^2))
-            data.frame(level = level, n = n, proportion = p, lower = max(0, centre - half), upper = min(1, centre + half))
+            data.frame(level = descriptives_1_1_cells$level[i], colour_level = descriptives_1_1_cells$colour_level[i], n = n, proportion = p,
+              lower = max(0, centre - half), upper = min(1, centre + half))
           }))
           descriptives_1_1_summary$level <- factor(descriptives_1_1_summary$level, levels = levels(descriptives_1_1_group))
+          descriptives_1_1_summary$colour_level <- factor(descriptives_1_1_summary$colour_level, levels = levels(descriptives_1_1_colour))
           # a share below 0.5% is not shown as 0%
           descriptives_1_1_summary$label <- ifelse(descriptives_1_1_summary$proportion > 0 & descriptives_1_1_summary$proportion < 0.005, "<1%",
             paste0(round(100 * descriptives_1_1_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
           descriptives_1_1_summary[["h"]] <- descriptives_1_1_summary$level
-          # Group labels (wrapped at 40 characters) with the number of cases, in group order
-          descriptives_1_1_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
-            paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
-          descriptives_1_1_n_text <- prettyNum(ifelse(descriptives_1_1_summary$n > 0 & round(descriptives_1_1_summary$n, 2) == 0, signif(descriptives_1_1_summary$n, 2), round(descriptives_1_1_summary$n, 2)), big.mark = ",")
+          # Group labels (wrapped at 40 characters), in group order
+          descriptives_1_1_wrap <- function(labels, width = 40) {
+            out <- (function(labels, width) vapply(as.character(labels), function(label) {
+            glue <- regmatches(label, gregexpr("[^ :/_]+[:/_]?|[:/_]| +", label))[[1]]
+            lines <- character()
+            line <- ""
+            for (piece in glue) {
+              if (grepl("^ +$", piece)) { if (nzchar(line)) line <- paste0(line, " "); next }
+              if (nzchar(trimws(line)) && nchar(paste0(line, piece)) > width) {
+                lines <- c(lines, trimws(line))
+                line <- piece
+              } else line <- paste0(line, piece)
+            }
+            paste(c(lines, trimws(line)), collapse = "\n")
+          }, character(1), USE.NAMES = FALSE))(labels, width)
+            if (any(grepl("\n", out))) out <- ifelse(grepl("\n", out), out, sub("([:/_])(?=[^ ])", "\\1\n", out, perl = TRUE))
+            out
+          }
+          descriptives_1_1_sizes <- tapply(descriptives_1_1_summary$n, descriptives_1_1_summary$level, sum)
+          descriptives_1_1_n_text <- prettyNum(ifelse(descriptives_1_1_sizes > 0 & round(descriptives_1_1_sizes, 2) == 0, signif(descriptives_1_1_sizes, 2), round(descriptives_1_1_sizes, 2)), big.mark = ",")
       
           # 3. The figure
           descriptives_1_1_plot <- ggplot2::ggplot(descriptives_1_1_summary, ggplot2::aes(x = .data[["h"]], y = proportion)) +
             ggplot2::geom_col(fill = figure_fills[1], colour = "black", alpha = 0.8, width = 0.6) +
             # 95% Wilson score confidence intervals
-            ggplot2::geom_errorbar(ggplot2::aes(ymin = lower, ymax = upper), width = 0.12, linewidth = 0.6) +
+            ggplot2::geom_errorbar(ggplot2::aes(ymin = lower, ymax = upper), width = 0.12, linewidth = 0.6, position = "identity") +
             # percentage above each interval
-            ggplot2::geom_text(ggplot2::aes(y = upper, label = label), vjust = -0.7, size = 3.5, family = figure_font) +
+            ggplot2::geom_text(ggplot2::aes(y = upper, label = label), vjust = -0.7, size = 3.5, family = figure_font, position = "identity") +
             ggplot2::scale_x_discrete(labels = function(groups) paste0(descriptives_1_1_wrap(groups), "\n(n = ", descriptives_1_1_n_text, ")")) +
             ggplot2::scale_y_continuous(limits = c(0, 1.1), breaks = seq(0, 1, by = 0.2),
               labels = function(p) paste0(round(100 * p), "%"), expand = ggplot2::expansion(mult = c(0, 0))) +
-            ggplot2::labs(x = "h", y = "% with y = 1", title = NULL, caption = "Bars: proportion of 1s; error bars: 95% Wilson score confidence intervals (weights as frequencies).") +
+            ggplot2::labs(x = "h", y = "% with y = 1", title = NULL, subtitle = NULL, caption = "Bars: proportion of 1s; error bars: 95% Wilson score confidence intervals (weights as frequencies).") +
             theme_figure() +
             ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
         } else if (is.numeric(descriptives_1_input[["y"]])) {
@@ -1284,20 +2163,32 @@
             if (nlevels(descriptives_1_1_data[["y"]]) <= length(figure_fills)) figure_fills else
             grDevices::hcl.colors(nlevels(descriptives_1_1_data[["y"]]), "Dark 3")
           # Category names wrap at 40 characters; a longer name puts the legend below the plot.
-          descriptives_1_1_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
-            paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
+          descriptives_1_1_wrap <- function(labels, width = 40) {
+            out <- (function(labels, width) vapply(as.character(labels), function(label) {
+            glue <- regmatches(label, gregexpr("[^ :/_]+[:/_]?|[:/_]| +", label))[[1]]
+            lines <- character()
+            line <- ""
+            for (piece in glue) {
+              if (grepl("^ +$", piece)) { if (nzchar(line)) line <- paste0(line, " "); next }
+              if (nzchar(trimws(line)) && nchar(paste0(line, piece)) > width) {
+                lines <- c(lines, trimws(line))
+                line <- piece
+              } else line <- paste0(line, piece)
+            }
+            paste(c(lines, trimws(line)), collapse = "\n")
+          }, character(1), USE.NAMES = FALSE))(labels, width)
+            if (any(grepl("\n", out))) out <- ifelse(grepl("\n", out), out, sub("([:/_])(?=[^ ])", "\\1\n", out, perl = TRUE))
+            out
+          }
           descriptives_1_1_long <- any(nchar(levels(descriptives_1_1_data[["y"]])) > 40)
       
           # 3. The figure
-          # Bar labels wrap: up to six bars share about 70 characters (at least 10 each);
-          # more bars are angled and wrap at 40. With many bars the group sizes get smaller.
+          # Bar labels wrap (also after a colon, slash or underscore): the bars share about 70
+          # characters of axis. With many bars the group sizes and bar tests are set smaller.
           descriptives_1_1_ticks <- levels(factor(descriptives_1_1_cells[["h"]]))
-          descriptives_1_1_many <- length(descriptives_1_1_ticks) > 6L
-          descriptives_1_1_axis_width <- if (descriptives_1_1_many) 40 else max(10, min(40, floor(70 / length(descriptives_1_1_ticks))))
+          descriptives_1_1_axis_width <- max(6, min(40, floor(70 / length(descriptives_1_1_ticks))))
           descriptives_1_1_size <- max(2.5, min(4, 24 / length(descriptives_1_1_ticks)))
-          # room on the left for the first angled label (about 4 pt per character of its longest line)
-          descriptives_1_1_first <- strsplit(descriptives_1_1_wrap(descriptives_1_1_ticks[1], descriptives_1_1_axis_width), "\n", fixed = TRUE)[[1]]
-          descriptives_1_1_left_room <- max(5.5, 4 * max(nchar(descriptives_1_1_first)) - 30)
+          descriptives_1_1_p_size <- max(2.5, min(2.8, 0.7 * descriptives_1_1_size))
           descriptives_1_1_plot <- ggplot2::ggplot(descriptives_1_1_cells, ggplot2::aes(x = h, y = perc, fill = y)) +
             # 100% stacked bars
             ggplot2::geom_col(position = "fill", colour = "black") +
@@ -1309,8 +2200,6 @@
               na.rm = TRUE, show.legend = FALSE, alpha = 1, fill = "white", family = figure_font) +
             theme_figure() +
             ggplot2::theme(panel.grid.major.x = ggplot2::element_blank()) +
-            (if (descriptives_1_1_many) ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
-              plot.margin = ggplot2::margin(5.5, 5.5, 5.5, descriptives_1_1_left_room))) +
             ggplot2::guides(fill = ggplot2::guide_legend(title = "y")) +
             ggplot2::scale_fill_manual(values = descriptives_1_1_fills, name = "", drop = FALSE, labels = descriptives_1_1_wrap) +
             # a long category name: the legend goes below the plot, one entry per row
@@ -1357,48 +2246,69 @@
         if (is.numeric(descriptives_1_input[["c2"]]) && any(!is.na(descriptives_1_input[["c2"]])) && all(descriptives_1_input[["c2"]] %in% c(0, 1, NA))) {
           # 1. Data: complete cases; "c2" must hold only 0 and 1 (FALSE/TRUE count as 0/1).
           descriptives_1_2_data <- descriptives_1_input[stats::complete.cases(descriptives_1_input[, c("c2", "h", "descriptives_1_case_weight"), drop = FALSE]), c("c2", "h", "descriptives_1_case_weight"), drop = FALSE]
-          descriptives_1_2_y <- as.numeric(descriptives_1_2_data[["c2"]])
-          if (!all(descriptives_1_2_y %in% c(0, 1))) stop("BetterGG: ", "c2", " must contain only 0 and 1 (or FALSE/TRUE).")
+          descriptives_1_2_y <- if (is.numeric(descriptives_1_2_data[["c2"]]) || is.logical(descriptives_1_2_data[["c2"]])) as.numeric(descriptives_1_2_data[["c2"]]) else NA
+          if (!all(descriptives_1_2_y %in% c(0, 1))) stop("BetterGG: ", "c2", " must contain only 0 and 1 (or FALSE/TRUE); for categories, name the one counted with success =.")
           descriptives_1_2_weight <- descriptives_1_2_data[["descriptives_1_case_weight"]] # frequency weights
           if (any(descriptives_1_2_weight < 0)) stop("BetterGG: weights must not be negative.")
           descriptives_1_2_group <- droplevels(as.factor(descriptives_1_2_data[["h"]]))
+          descriptives_1_2_colour <- factor(rep("", nrow(descriptives_1_2_data)))
       
-          # 2. Proportion of 1s in each group and its Wilson score interval
+          # 2. Proportion of 1s in each condition and its Wilson score interval
           # (the interval of prop.test() without continuity correction).
           descriptives_1_2_z <- stats::qnorm(1 - (1 - 0.95) / 2)
-          descriptives_1_2_summary <- do.call(rbind, lapply(levels(descriptives_1_2_group), function(level) {
-            keep <- descriptives_1_2_group == level
+          descriptives_1_2_cells <- expand.grid(level = levels(descriptives_1_2_group), colour_level = levels(descriptives_1_2_colour), stringsAsFactors = FALSE)
+          descriptives_1_2_summary <- do.call(rbind, lapply(seq_len(nrow(descriptives_1_2_cells)), function(i) {
+            keep <- descriptives_1_2_group == descriptives_1_2_cells$level[i] & descriptives_1_2_colour == descriptives_1_2_cells$colour_level[i]
+            if (!any(keep)) return(NULL) # a combination with no cases is left out
             n <- sum(descriptives_1_2_weight[keep])
-            if (n <= 0) stop("BetterGG: group \"", level, "\" has no weighted cases.")
+            if (n <= 0) stop("BetterGG: group \"", descriptives_1_2_cells$level[i], "\" has no weighted cases.")
             p <- sum(descriptives_1_2_weight[keep] * descriptives_1_2_y[keep]) / n
             z <- descriptives_1_2_z
             centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
             half <- z / (1 + z^2 / n) * sqrt(p * (1 - p) / n + z^2 / (4 * n^2))
-            data.frame(level = level, n = n, proportion = p, lower = max(0, centre - half), upper = min(1, centre + half))
+            data.frame(level = descriptives_1_2_cells$level[i], colour_level = descriptives_1_2_cells$colour_level[i], n = n, proportion = p,
+              lower = max(0, centre - half), upper = min(1, centre + half))
           }))
           descriptives_1_2_summary$level <- factor(descriptives_1_2_summary$level, levels = levels(descriptives_1_2_group))
+          descriptives_1_2_summary$colour_level <- factor(descriptives_1_2_summary$colour_level, levels = levels(descriptives_1_2_colour))
           # a share below 0.5% is not shown as 0%
           descriptives_1_2_summary$label <- ifelse(descriptives_1_2_summary$proportion > 0 & descriptives_1_2_summary$proportion < 0.005, "<1%",
             paste0(round(100 * descriptives_1_2_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
           descriptives_1_2_summary[["h"]] <- descriptives_1_2_summary$level
-          # Group labels (wrapped at 40 characters) with the number of cases, in group order
-          descriptives_1_2_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
-            paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
-          descriptives_1_2_n_text <- prettyNum(ifelse(descriptives_1_2_summary$n > 0 & round(descriptives_1_2_summary$n, 2) == 0, signif(descriptives_1_2_summary$n, 2), round(descriptives_1_2_summary$n, 2)), big.mark = ",")
+          # Group labels (wrapped at 40 characters), in group order
+          descriptives_1_2_wrap <- function(labels, width = 40) {
+            out <- (function(labels, width) vapply(as.character(labels), function(label) {
+            glue <- regmatches(label, gregexpr("[^ :/_]+[:/_]?|[:/_]| +", label))[[1]]
+            lines <- character()
+            line <- ""
+            for (piece in glue) {
+              if (grepl("^ +$", piece)) { if (nzchar(line)) line <- paste0(line, " "); next }
+              if (nzchar(trimws(line)) && nchar(paste0(line, piece)) > width) {
+                lines <- c(lines, trimws(line))
+                line <- piece
+              } else line <- paste0(line, piece)
+            }
+            paste(c(lines, trimws(line)), collapse = "\n")
+          }, character(1), USE.NAMES = FALSE))(labels, width)
+            if (any(grepl("\n", out))) out <- ifelse(grepl("\n", out), out, sub("([:/_])(?=[^ ])", "\\1\n", out, perl = TRUE))
+            out
+          }
+          descriptives_1_2_sizes <- tapply(descriptives_1_2_summary$n, descriptives_1_2_summary$level, sum)
+          descriptives_1_2_n_text <- prettyNum(ifelse(descriptives_1_2_sizes > 0 & round(descriptives_1_2_sizes, 2) == 0, signif(descriptives_1_2_sizes, 2), round(descriptives_1_2_sizes, 2)), big.mark = ",")
       
           # 3. The figure
           descriptives_1_2_plot <- ggplot2::ggplot(descriptives_1_2_summary, ggplot2::aes(x = .data[["h"]], y = proportion)) +
             ggplot2::geom_col(fill = figure_fills[1], colour = "black", alpha = 0.8, width = 0.6) +
             # 95% Wilson score confidence intervals
-            ggplot2::geom_errorbar(ggplot2::aes(ymin = lower, ymax = upper), width = 0.12, linewidth = 0.6) +
+            ggplot2::geom_errorbar(ggplot2::aes(ymin = lower, ymax = upper), width = 0.12, linewidth = 0.6, position = "identity") +
             # percentage above each interval
-            ggplot2::geom_text(ggplot2::aes(y = upper, label = label), vjust = -0.7, size = 3.5, family = figure_font) +
+            ggplot2::geom_text(ggplot2::aes(y = upper, label = label), vjust = -0.7, size = 3.5, family = figure_font, position = "identity") +
             ggplot2::scale_x_discrete(labels = function(groups) paste0(descriptives_1_2_wrap(groups), "\n(n = ", descriptives_1_2_n_text, ")")) +
             ggplot2::scale_y_continuous(limits = c(0, 1.1), breaks = seq(0, 1, by = 0.2),
               labels = function(p) paste0(round(100 * p), "%"), expand = ggplot2::expansion(mult = c(0, 0))) +
-            ggplot2::labs(x = "h", y = "% with c2 = 1", title = NULL, caption = "Bars: proportion of 1s; error bars: 95% Wilson score confidence intervals (weights as frequencies).") +
+            ggplot2::labs(x = "h", y = "% with c2 = 1", title = NULL, subtitle = NULL, caption = "Bars: proportion of 1s; error bars: 95% Wilson score confidence intervals (weights as frequencies).") +
             theme_figure() +
             ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
         } else if (is.numeric(descriptives_1_input[["c2"]])) {
@@ -1481,20 +2391,32 @@
             if (nlevels(descriptives_1_2_data[["c2"]]) <= length(figure_fills)) figure_fills else
             grDevices::hcl.colors(nlevels(descriptives_1_2_data[["c2"]]), "Dark 3")
           # Category names wrap at 40 characters; a longer name puts the legend below the plot.
-          descriptives_1_2_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
-            paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
+          descriptives_1_2_wrap <- function(labels, width = 40) {
+            out <- (function(labels, width) vapply(as.character(labels), function(label) {
+            glue <- regmatches(label, gregexpr("[^ :/_]+[:/_]?|[:/_]| +", label))[[1]]
+            lines <- character()
+            line <- ""
+            for (piece in glue) {
+              if (grepl("^ +$", piece)) { if (nzchar(line)) line <- paste0(line, " "); next }
+              if (nzchar(trimws(line)) && nchar(paste0(line, piece)) > width) {
+                lines <- c(lines, trimws(line))
+                line <- piece
+              } else line <- paste0(line, piece)
+            }
+            paste(c(lines, trimws(line)), collapse = "\n")
+          }, character(1), USE.NAMES = FALSE))(labels, width)
+            if (any(grepl("\n", out))) out <- ifelse(grepl("\n", out), out, sub("([:/_])(?=[^ ])", "\\1\n", out, perl = TRUE))
+            out
+          }
           descriptives_1_2_long <- any(nchar(levels(descriptives_1_2_data[["c2"]])) > 40)
       
           # 3. The figure
-          # Bar labels wrap: up to six bars share about 70 characters (at least 10 each);
-          # more bars are angled and wrap at 40. With many bars the group sizes get smaller.
+          # Bar labels wrap (also after a colon, slash or underscore): the bars share about 70
+          # characters of axis. With many bars the group sizes and bar tests are set smaller.
           descriptives_1_2_ticks <- levels(factor(descriptives_1_2_cells[["h"]]))
-          descriptives_1_2_many <- length(descriptives_1_2_ticks) > 6L
-          descriptives_1_2_axis_width <- if (descriptives_1_2_many) 40 else max(10, min(40, floor(70 / length(descriptives_1_2_ticks))))
+          descriptives_1_2_axis_width <- max(6, min(40, floor(70 / length(descriptives_1_2_ticks))))
           descriptives_1_2_size <- max(2.5, min(4, 24 / length(descriptives_1_2_ticks)))
-          # room on the left for the first angled label (about 4 pt per character of its longest line)
-          descriptives_1_2_first <- strsplit(descriptives_1_2_wrap(descriptives_1_2_ticks[1], descriptives_1_2_axis_width), "\n", fixed = TRUE)[[1]]
-          descriptives_1_2_left_room <- max(5.5, 4 * max(nchar(descriptives_1_2_first)) - 30)
+          descriptives_1_2_p_size <- max(2.5, min(2.8, 0.7 * descriptives_1_2_size))
           descriptives_1_2_plot <- ggplot2::ggplot(descriptives_1_2_cells, ggplot2::aes(x = h, y = perc, fill = c2)) +
             # 100% stacked bars
             ggplot2::geom_col(position = "fill", colour = "black") +
@@ -1506,8 +2428,6 @@
               na.rm = TRUE, show.legend = FALSE, alpha = 1, fill = "white", family = figure_font) +
             theme_figure() +
             ggplot2::theme(panel.grid.major.x = ggplot2::element_blank()) +
-            (if (descriptives_1_2_many) ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
-              plot.margin = ggplot2::margin(5.5, 5.5, 5.5, descriptives_1_2_left_room))) +
             ggplot2::guides(fill = ggplot2::guide_legend(title = "c2")) +
             ggplot2::scale_fill_manual(values = descriptives_1_2_fills, name = "", drop = FALSE, labels = descriptives_1_2_wrap) +
             # a long category name: the legend goes below the plot, one entry per row
@@ -1607,20 +2527,32 @@
           if (nlevels(table_1_data[["c1"]]) <= length(figure_fills)) figure_fills else
           grDevices::hcl.colors(nlevels(table_1_data[["c1"]]), "Dark 3")
         # Category names wrap at 40 characters; a longer name puts the legend below the plot.
-        table_1_wrap <- function(labels, width = 40) vapply(as.character(labels), function(label)
-          paste(strwrap(label, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
+        table_1_wrap <- function(labels, width = 40) {
+          out <- (function(labels, width) vapply(as.character(labels), function(label) {
+          glue <- regmatches(label, gregexpr("[^ :/_]+[:/_]?|[:/_]| +", label))[[1]]
+          lines <- character()
+          line <- ""
+          for (piece in glue) {
+            if (grepl("^ +$", piece)) { if (nzchar(line)) line <- paste0(line, " "); next }
+            if (nzchar(trimws(line)) && nchar(paste0(line, piece)) > width) {
+              lines <- c(lines, trimws(line))
+              line <- piece
+            } else line <- paste0(line, piece)
+          }
+          paste(c(lines, trimws(line)), collapse = "\n")
+        }, character(1), USE.NAMES = FALSE))(labels, width)
+          if (any(grepl("\n", out))) out <- ifelse(grepl("\n", out), out, sub("([:/_])(?=[^ ])", "\\1\n", out, perl = TRUE))
+          out
+        }
         table_1_long <- any(nchar(levels(table_1_data[["c1"]])) > 40)
       
         # 3. The figure
-        # Bar labels wrap: up to six bars share about 70 characters (at least 10 each);
-        # more bars are angled and wrap at 40. With many bars the group sizes get smaller.
+        # Bar labels wrap (also after a colon, slash or underscore): the bars share about 70
+        # characters of axis. With many bars the group sizes and bar tests are set smaller.
         table_1_ticks <- levels(factor(table_1_cells[["c2"]]))
-        table_1_many <- length(table_1_ticks) > 6L
-        table_1_axis_width <- if (table_1_many) 40 else max(10, min(40, floor(70 / length(table_1_ticks))))
+        table_1_axis_width <- max(6, min(40, floor(70 / length(table_1_ticks))))
         table_1_size <- max(2.5, min(4, 24 / length(table_1_ticks)))
-        # room on the left for the first angled label (about 4 pt per character of its longest line)
-        table_1_first <- strsplit(table_1_wrap(table_1_ticks[1], table_1_axis_width), "\n", fixed = TRUE)[[1]]
-        table_1_left_room <- max(5.5, 4 * max(nchar(table_1_first)) - 30)
+        table_1_p_size <- max(2.5, min(2.8, 0.7 * table_1_size))
         table_1_plot <- ggplot2::ggplot(table_1_cells, ggplot2::aes(x = c2, y = perc, fill = c1)) +
           # 100% stacked bars
           ggplot2::geom_col(position = "fill", colour = "black") +
@@ -1632,8 +2564,6 @@
             na.rm = TRUE, show.legend = FALSE, alpha = 1, fill = "white", family = figure_font) +
           theme_figure() +
           ggplot2::theme(panel.grid.major.x = ggplot2::element_blank()) +
-          (if (table_1_many) ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
-            plot.margin = ggplot2::margin(5.5, 5.5, 5.5, table_1_left_room))) +
           ggplot2::guides(fill = ggplot2::guide_legend(title = "c1")) +
           ggplot2::scale_fill_manual(values = table_1_fills, name = "", drop = FALSE, labels = table_1_wrap) +
           # a long category name: the legend goes below the plot, one entry per row
@@ -2028,11 +2958,7 @@
         withinstats_1_levels <- levels(withinstats_1_data[["cond"]])
         withinstats_1_position <- match(as.character(withinstats_1_data[["cond"]]), withinstats_1_levels)
         withinstats_1_mirror <- length(withinstats_1_levels) == 2L
-        # Each point moves sideways by a fixed amount (at most 0.08) set by its place in its
-        # condition, so tied values show as a row of points; the values are not moved.
         withinstats_1_index <- stats::ave(seq_along(withinstats_1_position), withinstats_1_position, FUN = seq_along)
-        withinstats_1_data$rain_x <- withinstats_1_position + ifelse(withinstats_1_mirror & withinstats_1_position == 1L, 0.22, -0.22) +
-          (((withinstats_1_index * 0.618034) %% 1) - 0.5) / 6
       
         # 2. Condition sizes and the condition mean shown as a labelled point.
         # two decimals, more where two would show a nonzero value as 0.00
@@ -2072,7 +2998,7 @@
         }
         # Subject lines are drawn only for two conditions.
         withinstats_1_subject_lines <- if (withinstats_1_mirror) {
-          ggplot2::geom_path(ggplot2::aes(x = rain_x), alpha = 0.5, linetype = "dashed")
+          ggplot2::geom_path(ggplot2::aes(x = rain_x, y = rain_y), alpha = 0.5, linetype = "dashed")
         }
       
         # 3. Layout: the y axis covers the data (or the response scale); the labels of the
@@ -2135,6 +3061,71 @@
           rows
         }
       
+        # Rain jitter, the same in every figure: sideways inside a lane of fixed width and,
+        # where values are tied, a little up and down (at most 0.2 of the step of a short
+        # scale, or 1.5% of the range), so tied values never line up. Drawing only.
+        figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {
+          values <- values[is.finite(values)]
+          if (is.null(height)) {
+            levels <- sort(unique(values))
+            height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else
+              if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))
+          }
+          list(width = if (is.null(width)) lane else width, height = height)
+        }
+        # Within subjects: a fixed spread by each point's place in its condition (a
+        # two-dimensional low-discrepancy sequence, no random numbers), so each subject's
+        # line still joins its own points.
+        figure_rain_spread <- function(index, width, height) list(
+          x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,
+          y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)
+        # Jitter never draws a point past the scale: a point the jitter would move beyond
+        # an end (the response scale given, else the lowest or highest value) is mirrored
+        # back inside, so tied values at an end spread inward only. A value already outside
+        # the given scale is left where the jitter puts it (never moved onto another value).
+        figure_inside <- function(v, lower = -Inf, upper = Inf, raw = v) {
+          ok <- !is.na(v) & !is.na(raw) & raw >= lower & raw <= upper
+          for (i in 1:10) {
+            v <- ifelse(ok & v < lower, 2 * lower - v, v)
+            v <- ifelse(ok & v > upper, 2 * upper - v, v)
+          }
+          ifelse(ok, pmin(pmax(v, lower), upper), v)
+        }
+        figure_ends <- function(values, limits = NULL) limits
+        # ends: NULL = the layer's own lowest and highest value; or the scale's ends in data
+        # units (converted to the axis's units, e.g. a log axis); bound.x = FALSE leaves x alone.
+        figure_jitter <- function(width = NULL, height = NULL, y.ends = NULL, x.ends = NULL,
+                                  dodge.width = NULL, seed = 1123, bound.x = FALSE) {
+          base <- if (is.null(dodge.width)) {
+            ggplot2::position_jitter(width = width, height = height, seed = seed)
+          } else {
+            ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,
+              dodge.width = dodge.width, seed = seed)
+          }
+          to_axis <- function(ends, scale) {
+            tr <- tryCatch(scale$get_transformation(), error = function(e) NULL)
+            if (is.null(tr)) tr <- scale$trans
+            if (is.null(tr)) ends else sort(tr$transform(ends))
+          }
+          ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {
+            y0 <- data$y
+            x0 <- data$x
+            data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)
+            ye <- if (is.null(y.ends)) range(y0, na.rm = TRUE) else to_axis(y.ends, layout$panel_scales_y[[1]])
+            data$y <- figure_inside(data$y, ye[1], ye[2], y0)
+            if (isTRUE(bound.x)) {
+              xe <- if (is.null(x.ends)) range(x0, na.rm = TRUE) else to_axis(x.ends, layout$panel_scales_x[[1]])
+              data$x <- figure_inside(data$x, xe[1], xe[2], x0)
+            }
+            data
+          })
+        }
+        # A very small note under the figure when points were moved up or down.
+        figure_jitter_note <- "Points jittered where values are tied; statistics use the raw values."
+        figure_note_theme <- function() ggplot2::theme(plot.tag.position = "bottom", plot.tag.location = "margin",
+          plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", face = "plain",
+            hjust = 0.5, margin = ggplot2::margin(t = 4)))
+      
         withinstats_1_limits <- NULL
         withinstats_1_values <- withinstats_1_data[["score"]]
         if (!is.null(withinstats_1_limits) && (min(withinstats_1_values) < withinstats_1_limits[1] || max(withinstats_1_values) > withinstats_1_limits[2])) {
@@ -2142,18 +3133,28 @@
         }
         withinstats_1_breaks <- figure_axis_breaks(withinstats_1_values, withinstats_1_limits)
         withinstats_1_span <- range(c(withinstats_1_breaks, if (is.null(withinstats_1_limits)) range(withinstats_1_values) else withinstats_1_limits))
+        withinstats_1_jitter <- figure_rain_jitter(withinstats_1_values, 0.11, NULL, NULL)
+        withinstats_1_ends <- figure_ends(withinstats_1_values, withinstats_1_limits)
         withinstats_1_space <- figure_rain_space(withinstats_1_span[1], withinstats_1_span[2],
           rows = 0L, groups = length(withinstats_1_levels), horizontal = FALSE
         )
         withinstats_1_summary$label_at <- withinstats_1_space$label_at
         withinstats_1_room <- data.frame(level = factor(withinstats_1_levels[1], levels = withinstats_1_levels), value = withinstats_1_space$limits)
+        # Each point moves across its lane by a fixed amount set by its place in its condition
+        # (no random numbers), and up or down a little where values are tied, so tied values
+        # never line up (mirrored back inside at the scale's ends); each subject's line joins its own points. Drawing only.
+        withinstats_1_spread <- figure_rain_spread(withinstats_1_index, withinstats_1_jitter$width, withinstats_1_jitter$height)
+        withinstats_1_data$rain_x <- withinstats_1_position + ifelse(withinstats_1_mirror & withinstats_1_position == 1L, 0.22, -0.22) + withinstats_1_spread$x
+        withinstats_1_ends <- if (is.null(withinstats_1_ends)) range(withinstats_1_data[["score"]]) else withinstats_1_ends
+        withinstats_1_data$rain_y <- figure_inside(withinstats_1_data[["score"]] + withinstats_1_spread$y, withinstats_1_ends[1], withinstats_1_ends[2],
+          withinstats_1_data[["score"]])
       
         # 4. The figure
         withinstats_1_plot <- ggplot2::ggplot(withinstats_1_data, ggplot2::aes(x = cond, y = score, group = id)) +
           # cloud: the distribution in each condition (half density)
           withinstats_1_clouds +
           # rain: every observation
-          ggplot2::geom_point(ggplot2::aes(x = rain_x, colour = cond), size = 2, alpha = 0.5, na.rm = TRUE) +
+          ggplot2::geom_point(ggplot2::aes(x = rain_x, y = rain_y, colour = cond), size = 1.6, alpha = 0.5, stroke = 0, na.rm = TRUE) +
           # box: median and quartiles
           ggplot2::geom_boxplot(ggplot2::aes(group = cond), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE) +
           # two conditions: each subject's values joined by a dashed line
@@ -2177,7 +3178,9 @@
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "cond", y = "score", colour = "cond", title = NULL, subtitle = NULL, caption = NULL) +
           theme_figure() +
-          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank())
+          ggplot2::theme(legend.position = "none", panel.grid.major.x = ggplot2::element_blank()) +
+          # a very small note under the figure when points were moved up or down
+          (if (withinstats_1_jitter$height > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))
         withinstats_1_plot <- figure_relabel(withinstats_1_plot)
         figure_show(withinstats_1_plot)
         figure_save(withinstats_1_plot, "figures/withinstats_1-ggplot2")

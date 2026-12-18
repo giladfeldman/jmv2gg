@@ -81,6 +81,14 @@ simulation_roles <- function(a) {
   if (fn == "ttestPS") measures <- unlist(lapply(arg_value(a, "pairs", list()), function(p)
     as.character(c(p$i1 %||% p[[1]], p$i2 %||% p[[2]]))))
   counts <- v("counts")
+  if (fn %in% c("med", "mod", "jammGLM", "gamlj_lm")) {
+    # Mediation and moderation models: every variable is numeric unless declared a factor.
+    vars <- c(v("dep"), v("med"), v("mod"), v("pred"), v("mediators"), v("covs"))
+    if (!is.null(a$args$formula)) vars <- c(vars, unlist(lapply(formula_equations(a$args$formula),
+      function(e) c(e$lhs, unlist(strsplit(e$terms, ":", fixed = TRUE))))))
+    factors <- v("factors")
+    return(list(fn = fn, factors = factors, numeric = setdiff(unique(vars), factors), measures = character(), counts = character()))
+  }
   if (!is.null(a$args$formula)) {
     validate_formula_syntax(a$args$formula)
     f <- a$args$formula

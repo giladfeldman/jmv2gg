@@ -27,6 +27,7 @@ analysis_mapper <- function(fn) {
     logRegBin = , linReg = , ggcoefstats = map_regression,
     ggscatterstats = map_scatter,
     reliability = map_reliability,
+    med = map_medmod_med, mod = map_medmod_mod, jammGLM = map_jamm, gamlj_lm = map_gamlj_moderation,
     grouped_ggbetweenstats = , grouped_ggwithinstats = , grouped_gghistostats = , grouped_ggscatterstats = ,
     grouped_ggbarstats = , grouped_ggpiestats = , grouped_ggcorrmat = map_grouped_ggstatsplot,
     NULL
@@ -50,14 +51,14 @@ new_context <- function(a, engine, options) {
   ctx$packages <- character()
   ctx$vars <- character()
   data_expr <- a$args$data
-  if (a$package %in% c("jmv", "ggstatsplot", "BetterGG") && !identical(ctx$fn, "ggcoefstats")) {
+  if (a$package %in% source_packages && !identical(ctx$fn, "ggcoefstats")) {
     if (is.null(data_expr) || !is.symbol(data_expr)) {
       stop("Use a stable named data frame in data=; dynamic data expressions are preserved without conversion.")
     }
     ctx$data <- as.character(data_expr)
     ctx$input <- paste0(ctx$name, "_input")
   }
-  level <- as.numeric(arg_value(a, "conf.level", as.numeric(arg_value(a, "ciWidthEmm", arg_value(a, "ciWidth", 95))) / 100))
+  level <- as.numeric(arg_value(a, "conf.level", as.numeric(arg_value(a, "ciWidthEmm", arg_value(a, "ciWidth", arg_value(a, "ci_width", 95)))) / 100))
   if (!is.finite(level) || level <= 0 || level >= 1) stop("CI width must be between 0 and 100.")
   ctx$level <- level
   ctx

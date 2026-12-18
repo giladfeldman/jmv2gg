@@ -5,7 +5,7 @@ Conversion runs in native R or in a browser using the same R package through Web
 
 Use the [browser workbench](https://jmv2gg.vercel.app/) without installing R.
 
-This is version 0.2.7. Check the capability notes before using generated
+This is version 0.2.8. Check the capability notes before using generated
 figures in research. Unsupported analyses are preserved and reported; numerical
 equivalence is never inferred from a visually similar plot.
 
@@ -13,8 +13,8 @@ equivalence is never inferred from a visually similar plot.
 
 ```r
 install.packages("remotes")
-remotes::install_github("giladfeldman/BetterGG@v0.2.4", upgrade = "never")
-remotes::install_github("giladfeldman/jmv2gg@v0.2.7", upgrade = "never")
+remotes::install_github("giladfeldman/BetterGG@v0.2.5", upgrade = "never")
+remotes::install_github("giladfeldman/jmv2gg@v0.2.8", upgrade = "never")
 
 result <- jmv2gg::convert_code(
   'jmv::ANOVA(data = study, dep = "score", factors = "condition")',
@@ -81,6 +81,14 @@ report is rendered in native R.
 | Linear and logistic regression | `ggcoefstats` (logistic: odds ratios with jamovi's Wald intervals, log axis) |
 | Reliability | `ggreliability` (item responses, item-rest correlations) |
 | ggstatsplot calls | the same plot as editable code, and the BetterGG call |
+| medmod mediation (`medmod::med`) | `ggmediation` path diagram (same lavaan model and intervals as medmod) |
+| medmod moderation (`medmod::mod`) | `ggmoderation` simple slopes and Johnson-Neyman interval (refitted with `lm()`; medmod uses lavaan, so standard errors differ slightly; noted) |
+| jAMM (`jamm::jammGLM`) | simple, parallel or full serial mediation of numeric variables: `ggmediation`; one mediator moderated on its first, second or both stages: `ggcondindirect` (jAMM's moderator values). Standard errors use the normal likelihood (jAMM: Wishart; noted). Other model structures are refused with the reason |
+| GAMLj linear model (`gamlj::gamlj_lm`) with one two-way interaction | `ggmoderation` at GAMLj's moderator values (mean +/- k SD or percentiles); weighted data, rescaled variables, robust SEs and other structures are refused |
+
+Mediation and moderation figures are BetterGG-only (there is no ggplot2-engine version) and are
+recognized only when the call names its package (`medmod::med(...)`, `jamm::jammGLM(...)`,
+`gamlj::gamlj_lm(...)`).
 
 ## Output choices
 
@@ -165,7 +173,7 @@ PowerShell:
 Rscript tools/check.R
 Rscript -e 'roxygen2::roxygenise()'
 R CMD build .
-R CMD check --no-manual jmv2gg_0.2.7.tar.gz
+R CMD check --no-manual jmv2gg_0.2.8.tar.gz
 npm --prefix web ci
 npm --prefix web run build
 npm --prefix web run dev
@@ -214,6 +222,6 @@ Versions released before 2026-12-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *jmv2gg: Editable Publication Figures from Jamovi Analysis Code* (Version 0.2.7) [Computer software]. https://github.com/giladfeldman/jmv2gg
+> Feldman, G. (2026). *jmv2gg: Editable Publication Figures from Jamovi Analysis Code* (Version 0.2.8) [Computer software]. https://github.com/giladfeldman/jmv2gg
 
 <!-- license-citation:end -->

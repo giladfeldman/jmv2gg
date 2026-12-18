@@ -1,3 +1,24 @@
+# jmv2gg 0.2.8
+
+- Uses BetterGG 0.2.5 (tag v0.2.5; native R and the browser package). Generated BetterGG figures
+  get its new defaults: rain and scatter points jittered sideways and, for tied values, a little up
+  and down (never past the scale's ends), with a small note under the figure; effect-size
+  intervals in the statistics subtitles (two-sided 90% for eta and omega squared and Cramer's V,
+  95% for d, g and r); factorial subtitles with partial eta squared and its interval. Every
+  statistic is unchanged; only the drawing moves.
+- New analyses, drawn with BetterGG only and recognized only when the call names its package:
+  `medmod::med()` -> `ggmediation()` (the same lavaan model and intervals as medmod);
+  `medmod::mod()` -> `ggmoderation()` (refitted with `lm()`; medmod's lavaan standard errors and
+  simple slopes differ slightly, and the figure's note says so); `jamm::jammGLM()` -> `ggmediation()`
+  for simple, parallel and full serial mediation of numeric variables (one figure per predictor
+  that enters every equation) and `ggcondindirect()` for one mediator moderated on its first,
+  second or both stages, at jAMM's moderator values (standard errors use the normal likelihood,
+  jAMM's the Wishart likelihood; noted); `gamlj::gamlj_lm()` with one two-way interaction ->
+  `ggmoderation()` at GAMLj's moderator values. Any other model structure, categorical predictors,
+  rescaled variables, robust standard errors, an interval type BetterGG lacks, fewer than 100
+  bootstrap resamples, or weighted data for GAMLj is refused with the reason; the source analysis
+  is kept.
+
 # jmv2gg 0.2.7
 
 - Uses BetterGG 0.2.4 (native R and the browser package). Generated

@@ -31,7 +31,31 @@ test_that("factorial ANOVA F tests equal jmv::ANOVA (type III)", {
     expect_equal(tests$F.ratio[tests[["model term"]] == term], ref$F[ref$name == term], tolerance = tol)
     expect_equal(tests$p.value[tests[["model term"]] == term], ref$p[ref$name == term], tolerance = tol)
   }
-  expect_match(env$anova_1_subtitle, "g × h: F(2, 84)", fixed = TRUE)
+  # BetterGG 0.2.5 typesets the subtitle as a plotmath expression: one line per term with
+  # F, p, partial eta squared and its two-sided 90% interval (Lakens, 2014). Every printed
+  # number is read back and compared with jmv (F, p, partial eta squared) and effectsize
+  # (the interval), to the precision printed.
+  subtitle <- paste(deparse(env$anova_1_subtitle, width.cutoff = 500L), collapse = " ")
+  skip_if_not_installed("effectsize")
+  eta <- jmv::ANOVA(d, dep = "y", factors = c("g", "h"), effectSize = "partEta")$main$asDF
+  num <- function(x) as.numeric(sub("^\\.", "0.", x))
+  precision <- function(x) 0.5 * 10^-nchar(sub("^[^.]*\\.", "", x)) + 1e-12
+  for (term in c("g", "h", "g:h")) {
+    label <- if (term == "g:h") "g × h" else term
+    pattern <- paste0("\"", label, ":\" ~ italic\\(F\\) \\* \"\\((\\d+), (\\d+)\\) = ([0-9.]+),\" ~ italic\\(p\\) ~ ",
+      "\"= ([.0-9]+),\" ~ eta\\[p\\]\\^2 ~ \"= ([.0-9]+),\" ~ CI\\[\"90%\"\\] ~ \"\\[([.0-9]+), ([.0-9]+)\\]\"")
+    hit <- regmatches(subtitle, regexec(pattern, subtitle))[[1]]
+    expect_length(hit, 8L)
+    if (length(hit) != 8L) next
+    r <- ref[ref$name == term, ]
+    expect_equal(as.numeric(hit[2:3]), c(r$df, ref$df[ref$name == "Residuals"]))
+    close <- function(printed, value) expect_lte(max(abs(num(printed) - value)), precision(printed[1]), label = paste(term, printed[1]))
+    close(hit[4], r$F)
+    close(hit[5], r$p)
+    close(hit[6], eta$etaSqP[eta$name == term])
+    ci <- effectsize::F_to_eta2(r$F, r$df, ref$df[ref$name == "Residuals"], ci = 0.90, alternative = "two.sided")
+    close(hit[7:8], c(ci$CI_low, ci$CI_high))
+  }
 })
 
 test_that("ANCOVA F tests and adjusted means equal jmv::ancova", {

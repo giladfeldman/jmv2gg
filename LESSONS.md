@@ -56,6 +56,25 @@
 - Public docs use synthetic examples and generic paths. Keep owner decisions,
   private inputs, backups/history details and handoffs outside public source/archives.
 
+## 0.2.8: mediation and moderation modules
+
+- jamovi modules other than jmv (medmod, jAMM, GAMLj) have short function names (`med`, `mod`) that
+  ordinary scripts also use; recognize them only when the call names the package, and a module's
+  analysis only under its own package (`medmod::ANOVA` is not jmv's ANOVA).
+- Read the module's own source before claiming equivalence: medmod fits lavaan with its defaults
+  (BetterGG's `ggmediation()` reproduces it to every digit), jAMM fits lavaan with the Wishart
+  likelihood (standard errors larger by sqrt(N / (N - 1))) and does not free the residual covariance
+  of parallel mediators, medmod's moderation uses maximum-likelihood z tests on centred data, GAMLj
+  applies jamovi case weights and conditions on mean +/- k SD (sample SD). Each difference is a
+  visible note or a refusal, and each is a test against lavaan, lm() or the module itself.
+- A BetterGG figure fitted from the data cannot use jmv2gg's `figure_relabel()` for text drawn inside
+  the plot (path-diagram boxes); pass `labels = figure_labels` to the BetterGG call.
+- BetterGG 0.2.5 typesets factorial subtitles as plotmath expressions (partial eta squared with its
+  interval); a test that matched the subtitle as text broke. Deparse the expression and check the
+  numbers, including the new interval, against an independent computation.
+- Windows PowerShell 5.1 redirection (`> file`) writes UTF-16 logs; read them with
+  `iconv -f UTF-16LE`, or run the check from bash.
+
 ## 0.2.6: changing a finished ggplot
 
 - `copy <- ggplot2::ggproto(NULL, layer)` copies a layer or guide; `layer <- ggproto(NULL,

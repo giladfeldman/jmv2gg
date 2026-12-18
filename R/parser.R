@@ -38,8 +38,15 @@ supported_signatures <- function() list(
   grouped_ggbetweenstats = c("data", "x", "y"), grouped_ggwithinstats = c("data", "x", "y"),
   grouped_ggscatterstats = c("data", "x", "y"), grouped_gghistostats = c("data", "x"),
   grouped_ggbarstats = c("data", "x", "y"), grouped_ggpiestats = c("data", "x", "y"),
-  grouped_ggcorrmat = c("data")
+  grouped_ggcorrmat = c("data"),
+  med = c("data", "dep", "med", "pred"), mod = c("data", "dep", "mod", "pred"),
+  jammGLM = c("formula", "data"), gamlj_lm = c("formula", "data")
 )
+
+# Package of each analysis that is recognized only when written with its package
+# (medmod::med); the short names are too common to match unqualified.
+analysis_packages <- function() c(med = "medmod", mod = "medmod", jammGLM = "jamm", gamlj_lm = "gamlj")
+source_packages <- c("jmv", "ggstatsplot", "BetterGG", "medmod", "jamm", "gamlj")
 
 analysis_target <- function(expr) {
   binding <- NULL
@@ -51,9 +58,14 @@ analysis_target <- function(expr) {
   id <- call_identity(expr)
   if (is.null(id)) return(NULL)
   registry <- supported_signatures()
-  if (!is.null(id$package) && !id$package %in% c("jmv", "ggstatsplot", "BetterGG")) return(NULL)
-  if (is.null(id$package) && !id$name %in% names(registry)) return(NULL)
-  list(call = expr, identity = id, binding = binding, supported = id$name %in% names(registry))
+  if (!is.null(id$package) && !id$package %in% source_packages) return(NULL)
+  owner <- analysis_packages()[id$name]
+  if (is.null(id$package) && (!id$name %in% names(registry) || !is.na(owner))) return(NULL)
+  # A module's analysis counts only under its own package (medmod::ANOVA is not jmv's ANOVA).
+  supported <- id$name %in% names(registry) && if (is.na(owner)) {
+    is.null(id$package) || id$package %in% c("jmv", "ggstatsplot", "BetterGG")
+  } else identical(id$package, unname(owner))
+  list(call = expr, identity = id, binding = binding, supported = supported)
 }
 
 inspect_code <- function(code, prefix = "a", offset = 0L) {
@@ -70,7 +82,7 @@ inspect_code <- function(code, prefix = "a", offset = 0L) {
     target <- analysis_target(ex)
     line <- if (length(refs) >= i) as.integer(refs[[i]][1]) else 1L
     if (is.null(target)) {
-      if (grepl("(jmv|ggstatsplot|BetterGG)::", r_text(ex))) diagnostics <- c(diagnostics,
+      if (grepl("(jmv|ggstatsplot|BetterGG|medmod|jamm|gamlj)::", r_text(ex))) diagnostics <- c(diagnostics,
         list(diag_record("warning", "nested_analysis", "Analysis inside an unsupported expression was preserved without transformation.", line = line)))
       next
     }

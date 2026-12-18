@@ -1,6 +1,6 @@
 Package: jmv2gg
 Title: Editable Publication Figures from Jamovi Analysis Code
-Version: 0.2.7
+Version: 0.2.8
 Authors@R: person("Gilad", "Feldman", email = "giladfel@gmail.com", role = c("aut", "cre"))
 Description: Converts jamovi and ggstatsplot analysis code into explicit,
     editable ggplot2 and BetterGG code. Preserves existing R Markdown analyses,
@@ -9,13 +9,13 @@ Description: Converts jamovi and ggstatsplot analysis code into explicit,
 License: AGPL-3
 Encoding: UTF-8
 Depends: R (>= 4.5.0)
-Imports: jsonlite, yaml, BetterGG (>= 0.2.4)
+Imports: jsonlite, yaml, BetterGG (>= 0.2.5)
 Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel, ggside, ggsignif, patchwork,
     statsExpressions, styler, jmv, psych, ggstatsplot,
-    rmarkdown, knitr, markdown, jmvcore, testthat (>= 3.0.0), withr, png, callr
+    rmarkdown, knitr, markdown, jmvcore, testthat (>= 3.0.0), withr, png, callr, lavaan, medmod
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 URL: https://github.com/giladfeldman/jmv2gg
 BugReports: https://github.com/giladfeldman/jmv2gg/issues
 Config/roxygen2/version: 8.1.1
-Remotes: giladfeldman/BetterGG@6798c4401b8f59c05a9b541163f2d2bc059ed26e
+Remotes: giladfeldman/BetterGG@8e060d63ef11df9c9d9814f2d2c61e4900bd2828
