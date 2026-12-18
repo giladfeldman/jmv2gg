@@ -13,11 +13,13 @@
   for simple, parallel and full serial mediation of numeric variables (one figure per predictor
   that enters every equation) and `ggcondindirect()` for one mediator moderated on its first,
   second or both stages, at jAMM's moderator values (standard errors use the normal likelihood,
-  jAMM's the Wishart likelihood; noted); `gamlj::gamlj_lm()` with one two-way interaction ->
+  jAMM's the Wishart likelihood; noted); `GAMLj3::gamlj_lm()` with one two-way interaction ->
   `ggmoderation()` at GAMLj's moderator values. Any other model structure, categorical predictors,
-  rescaled variables, robust standard errors, an interval type BetterGG lacks, fewer than 100
-  bootstrap resamples, or weighted data for GAMLj is refused with the reason; the source analysis
-  is kept.
+  rescaled variables, robust standard errors, intercept-free models, an interval type BetterGG
+  lacks, fewer than 100 bootstrap resamples, or weighted data for GAMLj is refused with the reason;
+  a formula variable that is categorical in the data stops that figure when the code runs. Rows are
+  dropped as the module drops them (a missing value in any variable the call names). The source
+  analysis is kept.
 
 # jmv2gg 0.2.7
 

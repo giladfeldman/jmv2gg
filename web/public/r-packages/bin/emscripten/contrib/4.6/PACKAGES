@@ -1,27 +1,29 @@
 Package: BetterGG
-Version: 0.2.4
+Version: 0.2.5
 Depends: R (>= 4.5.0), ggstatsplot (>= 1.1.2)
-Imports: ragg, systemfonts, beeswarm, dplyr, emmeans, ggdist, rlang,
-        viridisLite, ggplot2, grDevices, tools, utils, grid, patchwork
-Suggests: car, ggrepel, ggside, ggsignif, paletteer, PMCMRplus, psych,
-        statsExpressions, testthat (>= 3.0.0), withr
+Imports: ragg, systemfonts, dplyr, emmeans, ggdist, rlang, viridisLite,
+        ggplot2 (>= 3.5.0), grDevices, tools, utils, grid, patchwork,
+        effectsize
+Suggests: car, ggrepel, ggside, ggsignif, interactions, lavaan (>=
+        0.7), paletteer, PMCMRplus, psych, statsExpressions, testthat
+        (>= 3.0.0), withr
 License: AGPL-3
-MD5sum: 35a7e2f3ab7df56ffc1a7f844f86ed60
-Built: R 4.6.0; ; 2026-12-06 07:27:37 UTC; unix
-File: BetterGG_0.2.4.tgz
+MD5sum: d93cbc14f5a15d66511a38ede0ab6ec3
+Built: R 4.6.0; ; 2026-12-18 01:21:18 UTC; unix
+File: BetterGG_0.2.5.tgz
 
 Package: jmv2gg
-Version: 0.2.7
+Version: 0.2.8
 Depends: R (>= 4.5.0)
-Imports: jsonlite, yaml, BetterGG (>= 0.2.4)
+Imports: jsonlite, yaml, BetterGG (>= 0.2.5)
 Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel,
         ggside, ggsignif, patchwork, statsExpressions, styler, jmv,
         psych, ggstatsplot, rmarkdown, knitr, markdown, jmvcore,
-        testthat (>= 3.0.0), withr, png, callr
+        testthat (>= 3.0.0), withr, png, callr, lavaan, medmod
 License: AGPL-3
-MD5sum: a4665b35b79e9ea4f06f676d2d7a7e37
-Built: R 4.6.0; ; 2026-12-06 10:57:36 UTC; unix
-File: jmv2gg_0.2.7.tgz
+MD5sum: b4f8093f2bd49c346c395c43ae59eadb
+Built: R 4.6.0; ; 2026-12-18 02:22:51 UTC; unix
+File: jmv2gg_0.2.8.tgz
 
 Package: websocket
 Version: 1.2.0.9000

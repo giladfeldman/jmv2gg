@@ -84,11 +84,11 @@ report is rendered in native R.
 | medmod mediation (`medmod::med`) | `ggmediation` path diagram (same lavaan model and intervals as medmod) |
 | medmod moderation (`medmod::mod`) | `ggmoderation` simple slopes and Johnson-Neyman interval (refitted with `lm()`; medmod uses lavaan, so standard errors differ slightly; noted) |
 | jAMM (`jamm::jammGLM`) | simple, parallel or full serial mediation of numeric variables: `ggmediation`; one mediator moderated on its first, second or both stages: `ggcondindirect` (jAMM's moderator values). Standard errors use the normal likelihood (jAMM: Wishart; noted). Other model structures are refused with the reason |
-| GAMLj linear model (`gamlj::gamlj_lm`) with one two-way interaction | `ggmoderation` at GAMLj's moderator values (mean +/- k SD or percentiles); weighted data, rescaled variables, robust SEs and other structures are refused |
+| GAMLj linear model (`GAMLj3::gamlj_lm`) with one two-way interaction | `ggmoderation` at GAMLj's moderator values (mean +/- k SD or percentiles); weighted data, rescaled variables, robust SEs, intercept-free models, categorical moderators or covariates and other structures are refused |
 
 Mediation and moderation figures are BetterGG-only (there is no ggplot2-engine version) and are
 recognized only when the call names its package (`medmod::med(...)`, `jamm::jammGLM(...)`,
-`gamlj::gamlj_lm(...)`).
+`GAMLj3::gamlj_lm(...)`).
 
 ## Output choices
 

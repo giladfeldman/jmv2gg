@@ -39,17 +39,42 @@ formula_equations <- function(expr) {
       stop("Each model equation needs one outcome: outcome ~ predictors.")
     }
     validate_formula_syntax(f)
-    labels <- attr(stats::terms(stats::as.formula(r_text(f), env = emptyenv())), "term.labels")
-    list(lhs = as.character(f[[2]]), terms = term_keys(strsplit(labels, ":", fixed = TRUE)))
+    tt <- stats::terms(stats::as.formula(r_text(f), env = emptyenv()))
+    labels <- attr(tt, "term.labels")
+    list(lhs = as.character(f[[2]]), terms = term_keys(strsplit(labels, ":", fixed = TRUE)),
+      intercept = attr(tt, "intercept") == 1L)
   })
 }
 
 # Numeric columns as BetterGG needs them; jamovi's value mapping replaces factor codes.
-prep_model_columns <- function(ctx, numeric_vars, factor_vars = character()) {
+prep_model_columns <- function(ctx, numeric_vars, factor_vars = character(), declared = character(), formula_module = NULL) {
   prep_input(ctx)
   prep_columns(ctx, c(numeric_vars, factor_vars))
+  if (!is.null(formula_module)) prep_refuse_categorical(ctx, numeric_vars, formula_module)
+  prep_declared_rows(ctx, c(numeric_vars, factor_vars), declared)
   prep_numeric(ctx, numeric_vars)
   prep_factor(ctx, factor_vars)
+}
+
+# The module drops every row with a missing value in any variable the call names,
+# used in the model or not (jAMM's and GAMLj's naOmit); keep the same rows.
+prep_declared_rows <- function(ctx, model_vars, declared) {
+  extra <- setdiff(unique(declared), model_vars)
+  if (!length(extra)) return(invisible())
+  prep_columns(ctx, extra)
+  add_prep(ctx, paste0("# Rows: the source drops rows with a missing value in any variable it names, including ",
+      paste(extra, collapse = ", "), "."),
+    paste0(ctx$input, " <- ", ctx$input, "[stats::complete.cases(", ctx$input, "[", r_text(unique(c(model_vars, extra))), "]), , drop = FALSE]"))
+}
+
+# A model given as a formula takes each variable's type from the data: a categorical
+# column there would be a factor in the module, which these figures cannot draw.
+prep_refuse_categorical <- function(ctx, vars, module) {
+  if (!length(vars)) return(invisible())
+  add_prep(ctx, paste0("for (column in ", r_text(unique(vars)), ") {"),
+    paste0("  if (is.factor(", ctx$input, "[[column]]) || is.character(", ctx$input, "[[column]])) stop(\"Column \", column, ",
+      q(paste0(" is categorical, so ", module, " treats it as a factor; the BetterGG figure needs numeric variables. Keep the original analysis.")), ")"),
+    "}")
 }
 
 # Moderator values: mean -/+ k SD (sample SD) or the median -/+ a percentile offset,
@@ -125,7 +150,8 @@ map_medmod_mod <- function(ctx) {
     "  labels = figure_labels", ")")
   add_figure(ctx, "bettergg", code, paste0(ctx$name, "_bettergg"), paste0("Moderation of ", pred, " on ", dep, " by ", mod, "."),
     packages = c("BetterGG", "emmeans", "patchwork"))
-  ctx$differs <- c(ctx$differs, "the interaction and simple slopes come from lm() with t tests; medmod uses lavaan (maximum likelihood, z tests).")
+  ctx$differs <- c(ctx$differs, "the interaction and simple slopes come from lm() with t tests; medmod uses lavaan (maximum likelihood, z tests).",
+    "the axes are in the raw units; medmod's simple-slope plot centres the variables.")
   add_note(ctx, paste0("medmod fits the moderation with lavaan (maximum likelihood, z tests; simple slopes at the mean +/- 1 SD ",
     "with the maximum-likelihood variance). BetterGG's ggmoderation() fits the same regression with lm(): the interaction ",
     "estimate is the same; its standard error, p-value and the simple slopes (sample SD) differ slightly."))
@@ -158,8 +184,10 @@ jamm_model <- function(a) {
   factors <- arg_variable(a, "factors", character())
   mods <- arg_value(a, "mod_terms", NULL) %||% arg_value(a, "moderatorsTerms", NULL)
   mods <- unique(as.character(unlist(mods)))
+  declared <- c(dep, mediators, arg_variable(a, "covs", character()), factors)
   list(dep = dep, mediators = mediators, med_terms = med_terms, y_terms = y_terms,
-    predictors = setdiff(all_vars, mediators), factors = factors, moderators = mods)
+    predictors = setdiff(all_vars, mediators), factors = factors, moderators = mods,
+    declared = declared, formula = !is.null(a$args$formula))
 }
 
 jamm_refuse <- function(ctx, why) {
@@ -176,7 +204,7 @@ map_jamm <- function(ctx) {
   }
   scaling <- arg_value(a, "scaling", NULL)
   scaling <- if (is.list(scaling)) vapply(scaling, function(s) as.character(s$type %||% "centered"), character(1)) else as.character(scaling)
-  if (any(scaling == "standardized")) jamm_refuse(ctx, "some variables are standardized (scaling); BetterGG's paths are in the raw units.")
+  if (any(!scaling %in% c("centered", "none"))) jamm_refuse(ctx, "some variables are rescaled (scaling, e.g. standardized); BetterGG's paths are in the raw units.")
   ci_type <- arg_value(a, "ciType", "standard")
   if (!ci_type %in% c("standard", "perc", "bca", "bca.simple", "none")) jamm_refuse(ctx, paste0("the interval type '", ci_type, "' has no BetterGG equivalent."))
   boot <- if (ci_type %in% c("standard", "none")) 0L else bootstrap_count(arg_value(a, "bootN", 1000))
@@ -185,6 +213,7 @@ map_jamm <- function(ctx) {
   if (interactions) map_jamm_moderated(ctx, model, boot, boot_type, ci_type != "none")
   else map_jamm_mediation(ctx, model, boot, boot_type, ci_type != "none")
   bootstrap_note(ctx, boot)
+  if (ci_type == "none") ctx$differs <- c(ctx$differs, "jAMM computed no intervals; the figure hides them but still dashes paths whose delta-method interval includes 0.")
   ctx$differs <- c(ctx$differs, "standard errors use lavaan's normal likelihood; jAMM uses the Wishart likelihood.")
   add_note(ctx, paste0("jAMM estimates with lavaan's Wishart likelihood (standard errors use N - 1); BetterGG refits the same ",
     "model with the normal likelihood (N), so delta-method standard errors and intervals are slightly narrower ",
@@ -207,7 +236,8 @@ map_jamm_mediation <- function(ctx, model, boot, boot_type, ci) {
   serial <- all(vapply(seq_len(k), function(j) setequal(model$med_terms[[j]], c(everywhere, med[seq_len(j - 1L)])), logical(1)))
   if (!parallel && !serial) jamm_refuse(ctx, "the mediators are neither all parallel nor a full serial chain in the order given.")
   type <- if (parallel) "parallel" else "serial"
-  prep_model_columns(ctx, c(model$dep, med, everywhere))
+  prep_model_columns(ctx, c(model$dep, med, everywhere), declared = model$declared,
+    formula_module = if (model$formula) "jAMM")
   ctx$describe <- paste0("the ", if (k > 1L) paste0(type, " "), "mediation model of ", paste(everywhere, collapse = " and "),
     " on ", model$dep, " through ", paste(med, collapse = ", "), " as a path diagram with ", 100 * ctx$level, "% ",
     if (boot > 0) "bootstrap" else "delta-method", " intervals (lavaan, as jAMM).")
@@ -250,7 +280,7 @@ map_jamm_moderated <- function(ctx, model, boot, boot_type, ci) {
   method <- arg_value(a, "simpleScale", "mean_sd")
   if (!method %in% c("mean_sd", "percent")) jamm_refuse(ctx, paste0("the moderator setting '", method, "' is not supported."))
   vars <- c(model$dep, m, x, w, covs)
-  prep_model_columns(ctx, vars)
+  prep_model_columns(ctx, vars, declared = model$declared, formula_module = if (model$formula) "jAMM")
   values <- prep_moderator_values(ctx, w, vars, method, k = as.numeric(arg_value(a, "cvalue", 1)),
     percent = as.numeric(arg_value(a, "percvalue", 25)))
   ctx$describe <- paste0("the conditional indirect effect of ", x, " on ", model$dep, " through ", m, " at three values of ", w,
@@ -275,27 +305,33 @@ map_gamlj_moderation <- function(ctx) {
     unavailable(ctx, paste0("No BetterGG figure for this GAMLj model: ", why))
     stop("This GAMLj model has no BetterGG mapping: ", why)
   }
-  if (!is.null(a$args$formula)) {
+  formula <- !is.null(a$args$formula)
+  if (formula) {
     eq <- formula_equations(a$args$formula)
     if (length(eq) != 1L) refuse("give one model formula.")
     dep <- eq[[1]]$lhs
     terms <- eq[[1]]$terms
+    if (!eq[[1]]$intercept) refuse("the model has no intercept; ggmoderation() fits one.")
   } else {
     dep <- arg_variable(a, "dep")
     terms <- term_keys(arg_value(a, "model_terms", list()))
   }
+  if (!isTRUE(arg_value(a, "fixed_intercept", TRUE))) refuse("the model has no intercept; ggmoderation() fits one.")
+  if (length(arg_value(a, "nested_terms", NULL))) refuse("nested model terms (a model comparison) have no BetterGG equivalent.")
   factors <- arg_variable(a, "factors", character())
   inter <- grep(":", terms, value = TRUE, fixed = TRUE)
   if (length(inter) != 1L || length(strsplit(inter, ":", fixed = TRUE)[[1]]) != 2L) refuse("ggmoderation() draws a model with exactly one two-way interaction.")
   pair <- strsplit(inter, ":", fixed = TRUE)[[1]]
-  x <- arg_variable(a, "simple_x", NULL) %||% arg_variable(a, "plot_x", NULL) %||% pair[1]
+  chosen <- arg_variable(a, "simple_x", NULL) %||% arg_variable(a, "plot_x", NULL)
+  x <- chosen %||% pair[1]
   w <- arg_variable(a, "simple_mods", NULL) %||% arg_variable(a, "plot_z", NULL) %||% setdiff(pair, x)
   if (length(x) != 1L || length(w) != 1L || !setequal(c(x, w), pair)) refuse("the simple effects are not those of the model's interaction.")
   if (!all(pair %in% terms)) refuse("the interaction's main effects are not in the model.")
   covs <- setdiff(terms, c(pair, inter))
   if (x %in% factors) refuse("the predictor is categorical; ggmoderation() draws slopes of a numeric predictor.")
-  if (any(covs %in% factors)) refuse("categorical covariates are coded by GAMLj's contrasts; ggmoderation() takes numeric covariates.")
-  checks <- list(se_method = "standard", dep_scale = "none", ci_method = "wald")
+  # A categorical moderator or covariate is coded by GAMLj's contrasts, which the interaction estimate depends on.
+  if (any(c(w, covs) %in% factors)) refuse("a categorical moderator or covariate is coded by GAMLj's contrasts; ggmoderation() uses numeric variables.")
+  checks <- list(se_method = "standard", dep_scale = "none", ci_method = "wald", scale_missing = "complete")
   for (opt in names(checks)) {
     value <- arg_value(a, opt, checks[[opt]])
     if (!identical(value, checks[[opt]])) refuse(paste0(opt, " = '", value, "' has no BetterGG equivalent."))
@@ -308,19 +344,19 @@ map_gamlj_moderation <- function(ctx) {
   }
   conditioning <- arg_value(a, "covs_conditioning", "mean_sd")
   if (!conditioning %in% c("mean_sd", "percent")) refuse(paste0("the conditioning '", conditioning, "' is not supported."))
-  w_factor <- w %in% factors
   vars <- c(dep, x, w, covs)
-  prep_model_columns(ctx, setdiff(vars, if (w_factor) w), if (w_factor) w)
+  prep_model_columns(ctx, vars, declared = c(dep, arg_variable(a, "covs", character()), factors),
+    formula_module = if (formula) "GAMLj")
   prep_refuse_weights(ctx, "GAMLj moderation")
-  values <- if (!w_factor) prep_moderator_values(ctx, w, vars, conditioning, k = as.numeric(arg_value(a, "ccm_value", 1)),
+  values <- prep_moderator_values(ctx, w, vars, conditioning, k = as.numeric(arg_value(a, "ccm_value", 1)),
     percent = as.numeric(arg_value(a, "ccp_value", 25)))
-  if (!w_factor) ctx$differs <- c(ctx$differs, "GAMLj shows the moderator values rounded to three decimals; the lines are drawn at the unrounded values.")
-  ctx$describe <- paste0("the simple slopes of ", x, " on ", dep, " at ", if (w_factor) paste0("each level of ", w) else
-    paste0("three values of ", w, " (as GAMLj)"), " with confidence bands", if (!w_factor) ", and the Johnson-Neyman interval", ".")
+  ctx$differs <- c(ctx$differs, "GAMLj rounds the moderator values to three decimals; the lines here are at the unrounded values, so a simple slope can differ by up to 0.0005 times the interaction coefficient.",
+    if (is.null(chosen)) paste0("the source asked for no simple slopes; the figure shows ", x, " as the predictor and ", w, " as the moderator (swap x and w in the code for the other view)."))
+  ctx$describe <- paste0("the simple slopes of ", x, " on ", dep, " at three values of ", w, " (as GAMLj) with confidence bands, and the Johnson-Neyman interval.")
   code <- c(paste0(ctx$name, "_bettergg <- BetterGG::ggmoderation("),
     paste0("  data = ", ctx$input, ", x = ", q(x), ", w = ", q(w), ", y = ", q(dep), ","),
     if (length(covs)) paste0("  covariates = ", r_text(covs), ","),
-    paste0("  ", if (!w_factor) paste0("w.values = ", values, ", "), "conf.level = ", ctx$level, ","), "  labels = figure_labels", ")")
+    paste0("  w.values = ", values, ", conf.level = ", ctx$level, ","), "  labels = figure_labels", ")")
   add_figure(ctx, "bettergg", code, paste0(ctx$name, "_bettergg"), paste0("Simple slopes of ", x, " on ", dep, " by ", w, "."),
     packages = c("BetterGG", "emmeans", "patchwork"))
   ctx$mapping <- "equivalent"

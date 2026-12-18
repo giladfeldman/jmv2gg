@@ -24,13 +24,13 @@ test_that("the new analyses are recognized only under their own package", {
   found <- function(code) inspect_code(code)$analyses
   expect_equal(found('medmod::med(data = d, dep = "y", med = "m", pred = "x")')[[1]]$status, "pending")
   expect_equal(found('jamm::jammGLM(data = d, dep = y, mediators = m)')[[1]]$package, "jamm")
-  expect_equal(found('gamlj::gamlj_lm(formula = y ~ x * w, data = d)')[[1]]$status, "pending")
+  expect_equal(found('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d)')[[1]]$status, "pending")
   # Unqualified med()/mod() are too common a name to be read as medmod.
   expect_length(found('mod(data = d, dep = "y", mod = "w", pred = "x")'), 0L)
   expect_equal(found('jmv::med(data = d, dep = "y", med = "m", pred = "x")')[[1]]$status, "unsupported")
   expect_equal(found('medmod::ANOVA(data = d, dep = "y", factors = "g")')[[1]]$status, "unsupported")
   expect_equal(found('medmod::foo(data = d)')[[1]]$status, "unsupported")
-  names <- assign_analysis_names(found('medmod::med(data = d, dep = "y", med = "m", pred = "x")\ngamlj::gamlj_lm(formula = y ~ x * w, data = d)'), character())
+  names <- assign_analysis_names(found('medmod::med(data = d, dep = "y", med = "m", pred = "x")\nGAMLj3::gamlj_lm(formula = y ~ x * w, data = d)'), character())
   expect_equal(vapply(names, `[[`, "", "name"), c("mediation_1", "moderation_1"))
 })
 
@@ -179,7 +179,9 @@ test_that("jAMM models BetterGG cannot draw exactly are refused with the reason,
   refused('jamm::jammGLM(data = d, dep = y, mediators = m, covs = x, mediatorsTerms = list(list("x")), modelTerms = list("m", "x"), ciType = "norm")',
     "no BetterGG equivalent")
   refused('jamm::jammGLM(data = d, dep = y, mediators = m, covs = x, mediatorsTerms = list(list("x")), modelTerms = list("m", "x"), scaling = list(list(var = "x", type = "standardized")))',
-    "standardized")
+    "rescaled")
+  refused('jamm::jammGLM(data = d, dep = y, mediators = m, covs = x, mediatorsTerms = list(list("x")), modelTerms = list("m", "x"), scaling = c(x = "clusterbasedcentered"))',
+    "rescaled")
   # A covariate in the outcome equation only cannot be a BetterGG covariate (those enter every equation).
   refused('jamm::jammGLM(data = d, dep = y, mediators = m, covs = vars(x, cv), mediatorsTerms = list(list("x")), modelTerms = list("m", "x", "cv"))',
     "does not predict every mediator")
@@ -188,7 +190,7 @@ test_that("jAMM models BetterGG cannot draw exactly are refused with the reason,
 test_that("GAMLj simple slopes: ggmoderation reproduces the OLS interaction and GAMLj's simple slopes", {
   needs_bettergg()
   skip_if_not_installed("emmeans")
-  code <- 'gamlj::gamlj_lm(formula = y ~ 1 + x + w + x:w + cv, data = md, simple_x = x, simple_mods = w, ccm_value = 2, ci_width = 90)'
+  code <- 'GAMLj3::gamlj_lm(formula = y ~ 1 + x + w + x:w + cv, data = md, simple_x = x, simple_mods = w, ccm_value = 2, ci_width = 90)'
   r <- convert_code(code, engine = "bettergg")
   expect_equal(r$analyses[[1]]$mapping, "equivalent")
   env <- run_generated(code, md, engine = "bettergg")
@@ -213,7 +215,7 @@ test_that("GAMLj with case weights is refused at run time rather than drawn unwe
   wd <- md
   attr(wd, "jmv-weights") <- runif(nrow(wd), 0.5, 2)
   env <- NULL
-  expect_warning(env <- run_generated('gamlj::gamlj_lm(formula = y ~ x * w, data = wd)', wd, engine = "bettergg"),
+  expect_warning(env <- run_generated('GAMLj3::gamlj_lm(formula = y ~ x * w, data = wd)', wd, engine = "bettergg"),
     "Weighted GAMLj moderation mapping is unavailable")
   expect_false(exists("moderation_1_bettergg", envir = env, inherits = FALSE))
 })
@@ -224,12 +226,19 @@ test_that("GAMLj models outside ggmoderation's structure are refused with the re
     expect_equal(r$analyses[[1]]$status, "unsupported", info = code)
     expect_true(any(grepl(pattern, vapply(r$diagnostics, `[[`, "", "message"), fixed = TRUE)), info = code)
   }
-  refused("gamlj::gamlj_lm(formula = y ~ x * w * cv, data = d)", "exactly one two-way interaction")
-  refused("gamlj::gamlj_lm(formula = y ~ x + w, data = d)", "exactly one two-way interaction")
-  refused('gamlj::gamlj_lm(formula = y ~ x * w, data = d, covs_scale = list(list(var = "x", type = "standardized")))', "rescaled")
-  refused('gamlj::gamlj_lm(formula = y ~ x * w, data = d, se_method = "robust")', "se_method")
-  refused('gamlj::gamlj_lm(formula = y ~ x * w, data = d, simple_x = cv, simple_mods = w)', "not those of the model")
-  refused('gamlj::gamlj_lm(formula = y ~ g * w, data = d, factors = "g")', "predictor is categorical")
+  refused("GAMLj3::gamlj_lm(formula = y ~ x * w * cv, data = d)", "exactly one two-way interaction")
+  refused("GAMLj3::gamlj_lm(formula = y ~ x + w, data = d)", "exactly one two-way interaction")
+  refused('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d, covs_scale = list(list(var = "x", type = "standardized")))', "rescaled")
+  refused('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d, se_method = "robust")', "se_method")
+  refused('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d, simple_x = cv, simple_mods = w)', "not those of the model")
+  refused('GAMLj3::gamlj_lm(formula = y ~ g * w, data = d, factors = "g")', "predictor is categorical")
+  # Review findings (Sonnet 5.5, 2026-12-18): intercept-free models, a categorical moderator
+  # (its contrasts change the interaction estimate), nested terms.
+  refused("GAMLj3::gamlj_lm(formula = y ~ 0 + x * w, data = d)", "no intercept")
+  refused("GAMLj3::gamlj_lm(formula = y ~ x * w - 1, data = d)", "no intercept")
+  refused('GAMLj3::gamlj_lm(dep = "y", covs = c("x", "w"), model_terms = list("x", "w", c("x", "w")), fixed_intercept = FALSE, data = d)', "no intercept")
+  refused('GAMLj3::gamlj_lm(formula = y ~ x * g, data = d, factors = "g", simple_x = x)', "categorical moderator")
+  refused('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d, nested_terms = list("x"))', "nested model terms")
 })
 
 test_that("the diagram boxes and axes use the document's figure labels", {
@@ -240,4 +249,27 @@ test_that("the diagram boxes and axes use the document's figure labels", {
   drawn <- unlist(lapply(ggplot2::ggplot_build(env$mediation_1_bettergg)$data, function(l) l$label))
   expect_true("Trust score" %in% drawn)
   expect_false("m" %in% drawn)
+})
+
+test_that("rows with a missing value in a declared but unused variable are dropped, as jAMM and GAMLj do", {
+  needs_bettergg()
+  zd <- md
+  zd$z <- rnorm(nrow(zd))
+  zd$z[1:10] <- NA
+  env <- run_generated('jamm::jammGLM(data = zd, dep = y, mediators = m, covs = vars(x, z), mediatorsTerms = list(list("x")), modelTerms = list("m", "x"))', zd, engine = "bettergg")
+  s <- stats_of(env, "mediation_1_bettergg")
+  expect_equal(unique(s$n), sum(complete.cases(zd[c("y", "m", "x", "z")])))
+  env <- run_generated('GAMLj3::gamlj_lm(dep = "y", covs = c("x", "w", "z"), model_terms = list("x", "w", c("x", "w")), data = zd)', zd, engine = "bettergg")
+  s <- stats_of(env, "moderation_1_bettergg")
+  expect_equal(unique(s$n), sum(complete.cases(zd[c("y", "x", "w", "z")])))
+})
+
+test_that("a formula variable that is categorical in the data is refused when the code runs", {
+  needs_bettergg()
+  gd <- md
+  gd$w <- factor(ifelse(gd$w > 0, "hi", "lo"))
+  expect_warning(run_generated("GAMLj3::gamlj_lm(formula = y ~ x * w, data = gd)", gd, engine = "bettergg"),
+    "w is categorical, so GAMLj treats it as a factor")
+  expect_warning(run_generated('jamm::jammGLM(formula = "m ~ w; y ~ m + w", data = gd)', gd, engine = "bettergg"),
+    "w is categorical, so jAMM treats it as a factor")
 })

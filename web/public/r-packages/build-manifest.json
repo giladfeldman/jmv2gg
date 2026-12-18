@@ -1,21 +1,22 @@
 {
   "webR": "0.6.0",
   "sources": {
-    "DESCRIPTION": "928c8ecd06a22c7d11b36f75d6b8beb1f1b3dd69c37757a4f4f671f0c2012e7c",
+    "DESCRIPTION": "0dc444b851ebadaedef0a0f5622a1babad597676b4141453e6e7e14b006a975c",
     "LICENSE": "8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed",
     "NAMESPACE": "b8feb8194d938289bec873d0257a1242a53157359ff9622e88bf240065660c17",
-    "R/browser.R": "f2bea0ec7e380fc8e3539d8044427f71bedce932b5b35beb5f43fea9df430d79",
+    "R/browser.R": "9402f660186b8f0534e43361665f39ef9580b8a1ef456e99e5af9bdb01276a99",
     "R/contracts.R": "c9699e9c1b0e2e2f5d7375094d82d8763b64fa8caf896adcb6d6a6cf6baa6364",
-    "R/generate.R": "069aeea5fa1bc6d7fec15912fac7036f5312cfee481251a19e95f61e089f8504",
+    "R/generate.R": "56b0fba9898c1db2cb97548c66f42c91caab8cbc95c70092802f139c335313ac",
     "R/labels.R": "1c0d5138ca94ec93b640d9432fc2c6ef22307c95658b6330f84e49abb6a32e92",
     "R/map-groups.R": "ae3025bbd50f093667a612d2393ca2dc98f1bbb3d4515d61f2be74be3aee66b6",
+    "R/map-mediation.R": "1b6529f57da68649e568f3f0c019dfd584804e375e316a3761269a0cfb948d5f",
     "R/map-other.R": "50fd7d26287793c1bf575b5d6b76a7322ddf3c63ff5e6766c4fb4cb99ccd5f8a",
-    "R/names.R": "4ab4d8ffe8c64204f720a2a3526e22d1caee3228177a83b778d0df1a955311aa",
+    "R/names.R": "43437756983bc8ad653dde21e6f1ddc48aecfa0132e47d9294fccdbb08f0e81b",
     "R/optimize.R": "c07efeb7dd675cf9b70aa81dd6578f68b7685f7a0b44aa8a21dc7b92f033b38b",
-    "R/parser.R": "0abf6f4410a5f083aa1305293f3eb88c443c98dd31000bcb56f8c10bbc38993f",
+    "R/parser.R": "d137ac6742048d0c96f7bcacc93ea8b22d9b499302ec464fc5d6fba62e8f218b",
     "R/render-browser.R": "b7882b0938b6a95f0f72d011f3a1ca4e83331d435749198897b059d7a1b862f6",
     "R/rmd.R": "2ffb6e7e69e63b8fd9e479e82ae2609f07821f01cc282c4635e96badbfaf9b31",
-    "R/setup.R": "db84d37b311111f4d4387d02d43465c1a589428ea4ce307bc1c6f87fc9b4757a",
+    "R/setup.R": "39f2b66d9e927d72c246287ee4162732ab4e20796e67af814d18d05d53f21dff",
     "inst/adversarial/benign.Rmd": "c5795d8d4806d72d5cb02e74b2d53ef67c4c7e4c4d71ba41b7ca0b92b764c5e6",
     "inst/adversarial/child.Rmd": "5e45096e773254aa41f60387305154c0dce8d193ee489c13d7dd56fea7bc8d35",
     "inst/adversarial/cookies.Rmd": "4b4d385c69ca4374b2ef9071b71f4377b43275d1781c3f30f0a9787f6c627e58",
@@ -41,15 +42,15 @@
     "man/runtime_capabilities.Rd": "97c598ab7369af234a470591aa13008d12611422e275f320c5fd0a3dc7581a1e",
     "man/scan_rmd_risks.Rd": "75fb55023996f89cb25329dbf3b2eb46ba91092ba8192cb806572a855d61aa91"
   },
-  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.7.tgz",
-  "sha256": "34974ee16464fcd100a2ff1224322f01825a6d852aab17c04b24874cf04281d1",
+  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.8.tgz",
+  "sha256": "4264390d4967a0a0e0c0555819ef4c22b600bed8edcc1378d364e8f1632ec96b",
   "dependencies": {
     "BetterGG": {
-      "version": "0.2.4",
-      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.4.tgz",
-      "sha256": "4210c93e4e5c422853282fc86b26be60c25257a98b350300f8474ee92dd23e48",
-      "source": "6a9dfb31469a94f3271f3addfea03e3e0bbe6afe0150af3fa442be3410f6047e",
-      "commit": "6798c4401b8f59c05a9b541163f2d2bc059ed26e"
+      "version": "0.2.5",
+      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.5.tgz",
+      "sha256": "57c66b6e5178c83c619bd899cfec2f64eb31959055fceb91f35e524eb84163f1",
+      "source": "811253763f2144f5d62225dd882a8f3548c54bdd46343a0c40ca52055dd16f53",
+      "commit": "8e060d63ef11df9c9d9814f2d2c61e4900bd2828"
     }
   },
   "placeholders": {

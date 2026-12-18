@@ -45,8 +45,8 @@ supported_signatures <- function() list(
 
 # Package of each analysis that is recognized only when written with its package
 # (medmod::med); the short names are too common to match unqualified.
-analysis_packages <- function() c(med = "medmod", mod = "medmod", jammGLM = "jamm", gamlj_lm = "gamlj")
-source_packages <- c("jmv", "ggstatsplot", "BetterGG", "medmod", "jamm", "gamlj")
+analysis_packages <- function() c(med = "medmod", mod = "medmod", jammGLM = "jamm", gamlj_lm = "GAMLj3")
+source_packages <- c("jmv", "ggstatsplot", "BetterGG", "medmod", "jamm", "GAMLj3")
 
 analysis_target <- function(expr) {
   binding <- NULL
@@ -82,7 +82,7 @@ inspect_code <- function(code, prefix = "a", offset = 0L) {
     target <- analysis_target(ex)
     line <- if (length(refs) >= i) as.integer(refs[[i]][1]) else 1L
     if (is.null(target)) {
-      if (grepl("(jmv|ggstatsplot|BetterGG|medmod|jamm|gamlj)::", r_text(ex))) diagnostics <- c(diagnostics,
+      if (grepl("(jmv|ggstatsplot|BetterGG|medmod|jamm|GAMLj3)::", r_text(ex))) diagnostics <- c(diagnostics,
         list(diag_record("warning", "nested_analysis", "Analysis inside an unsupported expression was preserved without transformation.", line = line)))
       next
     }

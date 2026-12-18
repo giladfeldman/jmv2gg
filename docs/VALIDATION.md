@@ -27,6 +27,31 @@ applied in descriptives, contingency tables, linear and logistic regression; not
 by jmv's ANOVA and ANCOVA, hence not by these figures; refused for correlations,
 t-tests, repeated measures and reliability.
 
+## Recorded release checks (0.2.8, before release)
+
+- Pinned BetterGG 0.2.5 (tag v0.2.5, commit 8e060d6). Its own release ran its tests and a
+  cross-model review.
+- R suite (tools/check.R) against BetterGG 0.2.5: 914 checks; the 8 changed code snapshots
+  (argument matrix: one-way, factorial, ANCOVA, paired, repeated measures, descriptives,
+  layered table, ggwithinstats) hold only BetterGG 0.2.5 recipe code (jittered rain and scatter
+  points with a note, label wrapping, the proportion chart's colour option). They were accepted
+  after the rendered figures were inspected. The factorial subtitle is now a plotmath expression;
+  its test reads every term's F, p, partial eta squared and 90% interval back and compares them
+  with jmv and effectsize (a deliberately one-sided reference interval fails it).
+- New mappings (tests/testthat/test-mediation-moderation.R, 120 checks): medmod mediation equals
+  medmod's own table and lavaan to 1e-8; medmod moderation's interaction estimate equals medmod's
+  (its z-test SE differs, disclosed); jAMM estimates equal lavaan fitted with jAMM's settings
+  (ML, Wishart likelihood) and SEs differ by exactly sqrt((N-1)/N) (disclosed); jAMM moderator
+  values and GAMLj simple slopes equal lm() + emmeans at the module's values. Five deliberate
+  faults in the mapping were each caught. A second-model review (Sonnet, 2026-12-18) found 11
+  issues: 10 fixed with tests that failed on the earlier code (GAMLj's package is GAMLj3;
+  intercept-free models, categorical moderators, rescaled variables refused; rows dropped as the
+  module drops them; formula variables that are categorical refused at run time), 1 refuted
+  (jAMM does not free the residual covariance of parallel mediators: lavaanify with jAMM's
+  options has no such row).
+- Not run against the modules themselves: jAMM and GAMLj are not on CRAN, so their statistics
+  were checked against lavaan and lm() fitted as their source code fits them; medmod was run.
+
 ## Recorded release checks (0.2.7, before release)
 
 - Pinned BetterGG 0.2.4 (tag v0.2.4, commit 6798c44): bounded statistics without a leading
