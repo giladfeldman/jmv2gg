@@ -21,8 +21,8 @@ Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel,
         psych, ggstatsplot, rmarkdown, knitr, markdown, jmvcore,
         testthat (>= 3.0.0), withr, png, callr, lavaan, medmod
 License: AGPL-3
-MD5sum: b4f8093f2bd49c346c395c43ae59eadb
-Built: R 4.6.0; ; 2026-12-18 02:22:51 UTC; unix
+MD5sum: 8e4400c2547e0e5392b482c132a4a31a
+Built: R 4.6.0; ; 2026-12-18 09:03:56 UTC; unix
 File: jmv2gg_0.2.8.tgz
 
 Package: websocket

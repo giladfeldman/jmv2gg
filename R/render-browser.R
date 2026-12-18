@@ -142,7 +142,11 @@ render_browser_preview <- function(input, output, confirmed = character(), time_
   on.exit(unlink(md), add = TRUE)
   # The page embeds every figure, so the generated figure_save() writes no export files
   # here: 120 figures at 600 dpi took several minutes of a browser render and were never used.
-  old_options <- options(jmv2gg.preview = TRUE)
+  # WebR allows 400 nested evaluations (native R: 5000). A medmod analysis needs more than
+  # 400 inside knitr (measured in WebR 0.6.0: 500 suffices), and at 1000 a runaway recursion
+  # hangs WebR instead of stopping with R's error (at 800 it still stops). 600 leaves margin
+  # both ways; a higher limit (native R) is kept.
+  old_options <- options(jmv2gg.preview = TRUE, expressions = max(preview_expressions, getOption("expressions")))
   on.exit(options(old_options), add = TRUE)
   restore <- guard_jmv_knit_print()
   on.exit(restore(), add = TRUE)
@@ -165,6 +169,7 @@ render_browser_preview <- function(input, output, confirmed = character(), time_
 }
 
 preview_size_limit <- 20 * 1024^2
+preview_expressions <- 600L
 
 # jmvcore prints its results in knitr as HTML (knit_print.ResultsElement ->
 # htmlify), which fails for some results (jmv 2.8.0 / jmvcore 28.3: reliability

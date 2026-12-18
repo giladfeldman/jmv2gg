@@ -162,6 +162,28 @@ test_that("a render error names the chunk where it happened", {
   expect_null(knitr::opts_hooks$get("eval"))
 })
 
+test_that("the preview raises WebR's nesting limit to what medmod needs, and restores it (0.2.8)", {
+  skip_if_not_installed("knitr"); skip_if_not_installed("markdown")
+  # WebR's R allows 400 nested evaluations; a medmod analysis inside knitr needs more
+  # (measured in WebR 0.6.0: it fails at 400 and runs at 500 and 600).
+  work <- tempfile(); dir.create(work)
+  writeLines(c("```{r}", "cat('limit', getOption('expressions'))", "```", "",
+    "```{r}", "f <- function(i) if (i > 0) f(i - 1) else 'deep enough'",
+    "# recurse to an evaluation depth of about 500 (over 400, under 600), whatever calls the render;",
+    "# each call of f costs two levels inside knitr (measured)",
+    "f((500 - Cstack_info()[['eval_depth']]) %/% 2)", "```"), file.path(work, "d.Rmd"))
+  old <- options(expressions = 400)
+  on.exit(options(old), add = TRUE)
+  html <- paste(readLines(render_browser_preview(file.path(work, "d.Rmd"), file.path(work, "d.html")), warn = FALSE), collapse = "\n")
+  expect_match(html, "limit 600")
+  expect_match(html, "deep enough")
+  expect_equal(getOption("expressions"), 400)
+  # control: a higher limit (native R's 5000) is kept, not lowered
+  options(expressions = 5000)
+  html <- paste(readLines(render_browser_preview(file.path(work, "d.Rmd"), file.path(work, "d.html")), warn = FALSE), collapse = "\n")
+  expect_match(html, "limit 5000")
+})
+
 test_that("a jmv result whose knitr HTML printing fails is printed as text, not a failed preview", {
   skip_if_not_installed("knitr")
   knitr_ns <- asNamespace("knitr")

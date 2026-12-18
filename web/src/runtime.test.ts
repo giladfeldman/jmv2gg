@@ -47,7 +47,7 @@ const lock = [
   '', 'Package: jsonlite', '', 'Package: yaml', '', 'Package: purrr\nImports: rlang',
   '', 'Package: styler\nImports: purrr',
   '', 'Package: knitr\nImports: yaml', '', 'Package: markdown', '', 'Package: jmv\nImports: ggplot2',
-  '', 'Package: ggstatsplot\nImports: ggplot2',
+  '', 'Package: ggstatsplot\nImports: ggplot2', '', 'Package: medmod\nImports: ggplot2',
 ].join('\n');
 const appIndex = 'Package: BetterGG\nDepends: R (>= 4.5.0), ggstatsplot (>= 1.1.2)\nImports: ggplot2, rlang, tools\n\n'
   + 'Package: jmv2gg\nImports: jsonlite, yaml, BetterGG (>= 0.2.0)\n';
@@ -204,6 +204,31 @@ describe('workbench transport', () => {
     // control: a document naming jmv (here through a loader the scan does not read) still gets it
     await render('pacman::p_load(jmv)');
     expect(installs()).toContain('jmv');
+  });
+  it('installs medmod for a report that runs a medmod analysis (0.2.8)', async () => {
+    stubNetwork();
+    const render = (rmd: string) => new ReportRenderer(new ProgressTracker('t', [], () => {}, { store: null }))
+      .render({ rmd, files: [], packages: [], needsBetterGG: false, confirmed: [] });
+    await render('x <- 1');
+    expect(installs()).not.toContain('medmod');
+    fake.r.length = 0;
+    await render('medmod::med(data = data, dep = "y", med = "m", pred = "x")');
+    expect(installs()).toContain('medmod');
+  });
+  it('stops at once, before starting R, for a report that runs jAMM or GAMLj3 (0.2.8)', async () => {
+    stubNetwork();
+    const render = (rmd: string) => new ReportRenderer(new ProgressTracker('t', [], () => {}, { store: null }))
+      .render({ rmd, files: [], packages: [], needsBetterGG: false, confirmed: [] });
+    const starts = initMock.mock.calls.length;
+    await expect(render('jamm::jammGLM(data = d, dep = "y", mediators = "m", factors = NULL, covs = "x")'))
+      .rejects.toThrow('jAMM (jamm), which has no build for the R in your browser');
+    await expect(render('library(GAMLj3)\ngamlj_lm(formula = y ~ x * w, data = d)'))
+      .rejects.toThrow('GAMLj (GAMLj3)');
+    await expect(render('GAMLj3::gamlj_lm(formula = y ~ x * w, data = d)\njamm::jammGLM(data = d)'))
+      .rejects.toThrow('jAMM (jamm) and GAMLj (GAMLj3), which have no build');
+    expect(initMock.mock.calls.length).toBe(starts);
+    // control: a mention in prose or a comment does not block the preview
+    await expect(render('# fitted in jamovi with jamm and GAMLj3\nx <- 1')).resolves.toBeDefined();
   });
   it('rejects with the R error text when the document fails', async () => {
     stubNetwork();

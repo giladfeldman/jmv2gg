@@ -42,6 +42,18 @@ export interface RenderInput {
   limitMinutes?: number;
 }
 
+/**
+ * jamovi module packages with no WebR build (checked against repo.r-wasm.org for R 4.6):
+ * a report that calls or loads one cannot run in the browser preview. Only calls and loader
+ * calls count, so a mention in prose or a comment does not block the preview.
+ */
+const browserUnavailable: Record<string, string> = { jamm: 'jAMM (jamm)', GAMLj3: 'GAMLj (GAMLj3)' };
+export function browserUnavailableModules(rmd: string) {
+  return Object.keys(browserUnavailable).filter(name => new RegExp(
+    `\\b${name}\\s*:::?|\\b(?:library|require|requireNamespace|loadNamespace|p_load)\\s*\\([^)]*\\b${name}\\b`).test(rmd))
+    .map(name => browserUnavailable[name]);
+}
+
 /** Applies one line of R output to the tracker; returns true for a chunk progress line. */
 export function applyRenderOutput(line: string, tracker: ProgressTracker) {
   const progress = parseProgressLine(line);
@@ -74,15 +86,21 @@ export class ReportRenderer {
     return Promise.race([this.run(input), stopped, limit]).finally(() => { clearTimeout(timer); this.close(); });
   }
   private async run(input: RenderInput) {
+    const blocked = browserUnavailableModules(input.rmd);
+    if (blocked.length) {
+      throw new Error(`This report runs ${blocked.join(' and ')}, which ${blocked.length > 1 ? 'have' : 'has'} `
+        + 'no build for the R in your browser, '
+        + 'so the browser preview cannot run it. Download the Rmd and knit it in local R.');
+    }
     const session = await startWebR(this.tracker, () => this.closed);
     this.runtime = session.runtime;
     if (this.closed) throw new Error('Rendering was cancelled.');
     this.tracker.phase('packages', 'Finding the R packages the report needs…');
     const own = await converterDependencies(input.needsBetterGG);
-    // jmv (with ~125 dependencies of its own) only when the report names it: the scan
-    // reads library()/pkg:: calls, and the word test also catches other loaders.
-    const jmv = /\bjmv\b/.test(input.rmd) ? ['jmv'] : [];
-    const roots = cleanPackages(['jsonlite', 'yaml', 'knitr', 'markdown', ...jmv, ...own, ...input.packages,
+    // jamovi analysis packages (jmv has ~125 dependencies of its own) only when the report
+    // names them: the scan reads library()/pkg:: calls, and the word test also catches other loaders.
+    const modules = ['jmv', 'medmod'].filter(name => new RegExp(`\\b${name}\\b`).test(input.rmd));
+    const roots = cleanPackages(['jsonlite', 'yaml', 'knitr', 'markdown', ...modules, ...own, ...input.packages,
       ...(input.needsBetterGG ? ['ggstatsplot'] : [])]);
     await installPlaceholders(session, this.tracker);
     await installFromLock(session, roots, this.tracker, 'Installing R packages for the report');

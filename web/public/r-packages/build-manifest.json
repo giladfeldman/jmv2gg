@@ -14,7 +14,7 @@
     "R/names.R": "43437756983bc8ad653dde21e6f1ddc48aecfa0132e47d9294fccdbb08f0e81b",
     "R/optimize.R": "c07efeb7dd675cf9b70aa81dd6578f68b7685f7a0b44aa8a21dc7b92f033b38b",
     "R/parser.R": "d137ac6742048d0c96f7bcacc93ea8b22d9b499302ec464fc5d6fba62e8f218b",
-    "R/render-browser.R": "b7882b0938b6a95f0f72d011f3a1ca4e83331d435749198897b059d7a1b862f6",
+    "R/render-browser.R": "9738fc745d604d5011639d6272a5d7860f010e53d5b3119073deddc9d6e022d3",
     "R/rmd.R": "2ffb6e7e69e63b8fd9e479e82ae2609f07821f01cc282c4635e96badbfaf9b31",
     "R/setup.R": "39f2b66d9e927d72c246287ee4162732ab4e20796e67af814d18d05d53f21dff",
     "inst/adversarial/benign.Rmd": "c5795d8d4806d72d5cb02e74b2d53ef67c4c7e4c4d71ba41b7ca0b92b764c5e6",
@@ -43,7 +43,7 @@
     "man/scan_rmd_risks.Rd": "75fb55023996f89cb25329dbf3b2eb46ba91092ba8192cb806572a855d61aa91"
   },
   "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.8.tgz",
-  "sha256": "4264390d4967a0a0e0c0555819ef4c22b600bed8edcc1378d364e8f1632ec96b",
+  "sha256": "8a0f2279c565d45ba8365aaf8b916029b3526d38f7318bdb52d5610d021ce472",
   "dependencies": {
     "BetterGG": {
       "version": "0.2.5",

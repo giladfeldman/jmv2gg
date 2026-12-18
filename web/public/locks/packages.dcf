@@ -1679,6 +1679,17 @@ Built: R 4.6.0; wasm32-unknown-emscripten; 2026-05-13 12:25:41 UTC;
 File: matrixStats_1.5.0.tgz
 Repository: https://repo.r-wasm.org/bin/emscripten/contrib/4.6
 
+Package: medmod
+Version: 1.2.0
+Depends: R (>= 3.2)
+Imports: jmvcore (>= 1.0.0), R6, lavaan, ggplot2 (>= 3.4.0), rlang
+Suggests: testthat
+License: GPL (>= 2)
+MD5sum: f23094055bff7863f88bae21a5383dc7
+Built: R 4.6.0; ; 2026-10-10 10:39:20 UTC; unix
+File: medmod_1.2.0.tgz
+Repository: https://repo.r-wasm.org/bin/emscripten/contrib/4.6
+
 Package: memoise
 Version: 2.0.1
 Imports: rlang (>= 0.4.10), cachem

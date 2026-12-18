@@ -88,7 +88,8 @@ report is rendered in native R.
 
 Mediation and moderation figures are BetterGG-only (there is no ggplot2-engine version) and are
 recognized only when the call names its package (`medmod::med(...)`, `jamm::jammGLM(...)`,
-`GAMLj3::gamlj_lm(...)`).
+`GAMLj3::gamlj_lm(...)`). The browser's report preview can run medmod reports; jAMM and GAMLj3
+have no build for the R in the browser, so reports that run them are knitted in local R.
 
 ## Output choices
 

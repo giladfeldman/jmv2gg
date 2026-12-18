@@ -41,10 +41,12 @@ test_that("factorial ANOVA F tests equal jmv::ANOVA (type III)", {
   num <- function(x) as.numeric(sub("^\\.", "0.", x))
   precision <- function(x) 0.5 * 10^-nchar(sub("^[^.]*\\.", "", x)) + 1e-12
   for (term in c("g", "h", "g:h")) {
-    label <- if (term == "g:h") "g × h" else term
+    # deparse() writes the multiplication sign as <U+00D7> outside a UTF-8 locale
+    # (tools/check.ps1 runs in the C locale), so the pattern accepts both spellings.
+    label <- if (term == "g:h") "g (?:×|<U\\+00D7>) h" else term
     pattern <- paste0("\"", label, ":\" ~ italic\\(F\\) \\* \"\\((\\d+), (\\d+)\\) = ([0-9.]+),\" ~ italic\\(p\\) ~ ",
       "\"= ([.0-9]+),\" ~ eta\\[p\\]\\^2 ~ \"= ([.0-9]+),\" ~ CI\\[\"90%\"\\] ~ \"\\[([.0-9]+), ([.0-9]+)\\]\"")
-    hit <- regmatches(subtitle, regexec(pattern, subtitle))[[1]]
+    hit <- regmatches(subtitle, regexec(pattern, subtitle, perl = TRUE))[[1]]
     expect_length(hit, 8L)
     if (length(hit) != 8L) next
     r <- ref[ref$name == term, ]

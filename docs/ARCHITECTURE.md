@@ -58,7 +58,8 @@ reportRuntime.ts runs each in-browser render in a fresh WebR instance.
 
 WebR 0.6.0 loads from the official versioned origin. Dependency metadata is pinned
 in web/public/locks/ (missing from the WebR repository and documented there: Rmpfr,
-deSolve, websocket). Artifacts, index and manifest are in web/public/r-packages/.
+deSolve, websocket; jamovi modules jamm and GAMLj3 have no WebR build, so reportRuntime.ts
+refuses a report that runs them before starting R). Artifacts, index and manifest are in web/public/r-packages/.
 prepare-runtime.mjs rejects stale source hashes and binary checksums. There is no
 application server, upload endpoint, database, account system or analytics.
 

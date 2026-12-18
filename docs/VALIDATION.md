@@ -31,7 +31,7 @@ t-tests, repeated measures and reliability.
 
 - Pinned BetterGG 0.2.5 (tag v0.2.5, commit 8e060d6). Its own release ran its tests and a
   cross-model review.
-- R suite (tools/check.R) against BetterGG 0.2.5: 914 checks; the 8 changed code snapshots
+- R suite (tools/check.R) against BetterGG 0.2.5: 944 checks, 0 failures, 5 skips; the 8 changed code snapshots
   (argument matrix: one-way, factorial, ANCOVA, paired, repeated measures, descriptives,
   layered table, ggwithinstats) hold only BetterGG 0.2.5 recipe code (jittered rain and scatter
   points with a note, label wrapping, the proportion chart's colour option). They were accepted
@@ -51,6 +51,22 @@ t-tests, repeated measures and reliability.
   options has no such row).
 - Not run against the modules themselves: jAMM and GAMLj are not on CRAN, so their statistics
   were checked against lavaan and lm() fitted as their source code fits them; medmod was run.
+- Found during release: the factorial-subtitle test failed in the full suite only, because
+  `deparse()` writes the multiplication sign as `<U+00D7>` in the C locale (fixed; passes in the
+  C and UTF-8 locales). The browser report preview, checked in a headless browser on the local
+  production build, failed for every new module: medmod was not in the pinned browser package list,
+  jAMM and GAMLj3 have no WebR build (a report failed only after its installs), and WebR's limit of
+  400 nested evaluations stopped a medmod analysis inside knitr ("evaluation nested too deeply";
+  measured in WebR 0.6.0: it runs at 500; a runaway recursion still stops cleanly at 800 and hangs
+  WebR from 1000). Fixed: medmod added to the lock, jAMM and GAMLj3 reports refused before R starts
+  with the reason, the preview's limit set to 600. Each fix has a test that failed on the earlier
+  code (vitest: medmod install, up-front refusal, every source package covered; R: the limit).
+- Final release checks: `R CMD check --no-manual` 926 passed, 0 failed, 6 skips, 1 NOTE (the
+  worktree's `.git` file; now excluded in `.Rbuildignore`, and a rebuilt tarball holds no `.git`).
+  vitest: 54 passed. The production build's source/binary hash guard passed. A headless
+  real-browser render of a medmod report drew the mediation figure with indirect effect
+  0.16 [0.05, 0.27], matching medmod's own table (0.161), with no CSP violations; a GAMLj3 report
+  was refused in 5 s.
 
 ## Recorded release checks (0.2.7, before release)
 

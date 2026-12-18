@@ -74,6 +74,17 @@
   numbers, including the new interval, against an independent computation.
 - Windows PowerShell 5.1 redirection (`> file`) writes UTF-16 logs; read them with
   `iconv -f UTF-16LE`, or run the check from bash.
+- `deparse()` writes non-ASCII characters as `<U+00D7>` outside a UTF-8 locale, and tools/check.ps1
+  runs in the C locale: a subtitle test that passed alone failed in the full suite. Run a new test
+  that matches text under both locales before calling it done.
+- The browser report preview installs only packages in the pinned lock (web/public/locks) and
+  silently skips the rest; a newly recognized source package (medmod) must be added to the lock or
+  refused before R starts (jamm and GAMLj3 have no WebR build). web/tests/source-packages.test.ts
+  checks every entry of `source_packages`.
+- WebR's R allows 400 nested evaluations (native R: 5000). medmod inside knitr needs about 500; at
+  1000 a runaway recursion hangs WebR instead of raising R's error (800 still raises it).
+  render_browser_preview() uses 600. Measure in WebR itself (a headless browser on the local
+  preview page); native R cannot reproduce it.
 
 ## 0.2.6: changing a finished ggplot
 

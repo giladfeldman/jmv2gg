@@ -20,6 +20,11 @@
   a formula variable that is categorical in the data stops that figure when the code runs. Rows are
   dropped as the module drops them (a missing value in any variable the call names). The source
   analysis is kept.
+- Browser report preview: a report that runs a medmod analysis now installs medmod (added to the
+  pinned in-browser package list). jAMM and GAMLj3 have no build for the R in the browser, so a
+  report that runs them stops at once with that reason and points to local R, instead of failing
+  after the package installs. The preview allows 600 nested evaluations instead of WebR's 400,
+  which a medmod analysis exceeded inside knitr ("evaluation nested too deeply").
 
 # jmv2gg 0.2.7
 
