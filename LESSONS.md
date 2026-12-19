@@ -56,6 +56,10 @@
 - Public docs use synthetic examples and generic paths. Keep owner decisions,
   private inputs, backups/history details and handoffs outside public source/archives.
 
+## 0.2.9: pinning a new BetterGG
+
+- A BetterGG release that changes recipe output shows up as an argument-matrix snapshot diff. Read it line by line before accepting it; a pin bump is not a no-op.
+
 ## 0.2.8: mediation and moderation modules
 
 - jamovi modules other than jmv (medmod, jAMM, GAMLj) have short function names (`med`, `mod`) that
