@@ -1,5 +1,5 @@
 // About section: licence and citation (single-page app, linked from the header as #about).
-const VERSION = '0.2.8';
+const VERSION = '0.2.9';
 const YEAR = '2026';
 const TITLE = 'jmv2gg: Editable Publication Figures from Jamovi Analysis Code';
 const REPO = 'https://github.com/giladfeldman/jmv2gg';

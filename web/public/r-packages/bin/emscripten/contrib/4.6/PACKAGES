@@ -1,5 +1,5 @@
 Package: BetterGG
-Version: 0.2.5
+Version: 0.2.6
 Depends: R (>= 4.5.0), ggstatsplot (>= 1.1.2)
 Imports: ragg, systemfonts, dplyr, emmeans, ggdist, rlang, viridisLite,
         ggplot2 (>= 3.5.0), grDevices, tools, utils, grid, patchwork,
@@ -8,22 +8,22 @@ Suggests: car, ggrepel, ggside, ggsignif, interactions, lavaan (>=
         0.7), paletteer, PMCMRplus, psych, statsExpressions, testthat
         (>= 3.0.0), withr
 License: AGPL-3
-MD5sum: d93cbc14f5a15d66511a38ede0ab6ec3
-Built: R 4.6.0; ; 2026-12-18 01:21:18 UTC; unix
-File: BetterGG_0.2.5.tgz
+MD5sum: bad7e5a3d7d5db8fc78b434b5a271de5
+Built: R 4.6.0; ; 2026-12-19 13:27:13 UTC; unix
+File: BetterGG_0.2.6.tgz
 
 Package: jmv2gg
-Version: 0.2.8
+Version: 0.2.9
 Depends: R (>= 4.5.0)
-Imports: jsonlite, yaml, BetterGG (>= 0.2.5)
+Imports: jsonlite, yaml, BetterGG (>= 0.2.6)
 Suggests: ggplot2, emmeans, car, afex, haven, ragg, ggdist, ggrepel,
         ggside, ggsignif, patchwork, statsExpressions, styler, jmv,
         psych, ggstatsplot, rmarkdown, knitr, markdown, jmvcore,
         testthat (>= 3.0.0), withr, png, callr, lavaan, medmod
 License: AGPL-3
-MD5sum: 8e4400c2547e0e5392b482c132a4a31a
-Built: R 4.6.0; ; 2026-12-18 09:03:56 UTC; unix
-File: jmv2gg_0.2.8.tgz
+MD5sum: b5530b60ea4ca36d61ba1f3b61f5df36
+Built: R 4.6.0; ; 2026-12-19 13:33:45 UTC; unix
+File: jmv2gg_0.2.9.tgz
 
 Package: websocket
 Version: 1.2.0.9000

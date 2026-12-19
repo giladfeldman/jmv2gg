@@ -27,6 +27,18 @@ applied in descriptives, contingency tables, linear and logistic regression; not
 by jmv's ANOVA and ANCOVA, hence not by these figures; refused for correlations,
 t-tests, repeated measures and reliability.
 
+## Recorded release checks (0.2.9, before release)
+
+- Pinned BetterGG 0.2.6 (tag v0.2.6, commit 4e534c4). Its own release ran 1688 tests, R CMD check
+  and three cross-model review rounds; it changes how figures are drawn, never a statistic.
+- R suite (tools/check.R) against BetterGG 0.2.6: 954 checks, 0 failures, 1 skip. The argument-matrix
+  code snapshot changed in 9 places, each the same line: the factorial/rain axis guide gains
+  `check.overlap = TRUE` (BetterGG 0.2.6 recipe code). Read line by line and accepted; no statistic
+  or data step changed.
+- Browser packages rebuilt in the pinned WebR 0.6.0 container with BetterGG mounted at 4e534c4:
+  BetterGG_0.2.6.tgz and jmv2gg_0.2.9.tgz built, websocket reused unchanged; manifest records the
+  BetterGG commit. Web tests 54/54 (7 files) and the production build pass.
+
 ## Recorded release checks (0.2.8, before release)
 
 - Pinned BetterGG 0.2.5 (tag v0.2.5, commit 8e060d6). Its own release ran its tests and a

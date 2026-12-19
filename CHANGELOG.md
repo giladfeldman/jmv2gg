@@ -1,3 +1,12 @@
+# jmv2gg 0.2.9
+
+- Uses BetterGG 0.2.6 (tag v0.2.6; native R and the browser package). Generated BetterGG figures
+  get its figure fixes: proportion intervals drawn as black capped error bars under filled markers;
+  combined figures with black panel letters in the margin, a caption shared by every panel printed
+  once and a repeated legend shown once; mediation path estimates beside their arrows; crowded
+  y-axis numbers in a short panel thinned at save time (both ends kept); axis labels never printed
+  on top of each other. Every statistic is unchanged; only the drawing moves.
+
 # jmv2gg 0.2.8
 
 - Uses BetterGG 0.2.5 (tag v0.2.5; native R and the browser package). Generated BetterGG figures

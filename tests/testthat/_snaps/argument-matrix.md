@@ -247,7 +247,7 @@
           ggplot2::scale_x_discrete(labels = anova_1_summary$axis_label) +
           # the y axis covers the data (or the response scale) only
           ggplot2::scale_y_continuous(
-            breaks = anova_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            breaks = anova_1_breaks, guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE),
             sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
           ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
@@ -500,7 +500,7 @@
           ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[["g"]])), labels = levels(anova_1_data[["g"]])) +
           # the y axis covers the data (or the response scale): whole numbers of a short scale
           ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
-            guide = ggplot2::guide_axis(cap = "both")) +
+            guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "g", y = "y", title = NULL, colour = "h", fill = "h", subtitle = NULL) +
@@ -755,7 +755,7 @@
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
             # the y axis covers the data (or the response scale): whole numbers of a short scale
             ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
-              guide = ggplot2::guide_axis(cap = "both")) +
+              guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[1], fill = anova_1_factors[1], subtitle = NULL) +
@@ -943,7 +943,7 @@
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
             # the y axis covers the data (or the response scale): whole numbers of a short scale
             ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
-              guide = ggplot2::guide_axis(cap = "both")) +
+              guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[2], fill = anova_1_factors[2], subtitle = NULL) +
@@ -1131,7 +1131,7 @@
             ggplot2::scale_x_continuous(breaks = seq_len(nlevels(anova_1_data[[anova_1_factors[1]]])), labels = levels(anova_1_data[[anova_1_factors[1]]])) +
             # the y axis covers the data (or the response scale): whole numbers of a short scale
             ggplot2::scale_y_continuous(breaks = figure_axis_breaks(anova_1_data[["y"]], NULL),
-              guide = ggplot2::guide_axis(cap = "both")) +
+              guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
             ggplot2::scale_colour_manual(values = figure_colours) +
             ggplot2::scale_fill_manual(values = figure_fills) +
             ggplot2::labs(x = anova_1_factors[1], y = "y", title = NULL, colour = anova_1_factors[2], fill = anova_1_factors[2], subtitle = NULL) +
@@ -1439,7 +1439,7 @@
           ggplot2::scale_x_discrete(labels = ttest_1_1_summary$axis_label) +
           # the y axis covers the data (or the response scale) only
           ggplot2::scale_y_continuous(
-            breaks = ttest_1_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            breaks = ttest_1_1_breaks, guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE),
             sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
           ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
@@ -1697,7 +1697,7 @@
           ggplot2::scale_x_discrete(labels = ttest_1_2_summary$axis_label) +
           # the y axis covers the data (or the response scale) only
           ggplot2::scale_y_continuous(
-            breaks = ttest_1_2_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            breaks = ttest_1_2_breaks, guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE),
             sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
           ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
@@ -1957,7 +1957,7 @@
           ggplot2::scale_x_continuous(breaks = seq_len(nlevels(rm_anova_1_data[["time"]])), labels = levels(rm_anova_1_data[["time"]])) +
           # the y axis covers the data (or the response scale): whole numbers of a short scale
           ggplot2::scale_y_continuous(breaks = figure_axis_breaks(rm_anova_1_data[["value"]], NULL),
-            guide = ggplot2::guide_axis(cap = "both")) +
+            guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
           ggplot2::scale_colour_manual(values = figure_colours) +
           ggplot2::scale_fill_manual(values = figure_fills) +
           ggplot2::labs(x = "time", y = "value", title = NULL, colour = "h", fill = "h", subtitle = NULL) +
@@ -3171,7 +3171,7 @@
           ggplot2::scale_x_discrete(labels = withinstats_1_summary$axis_label) +
           # the y axis covers the data (or the response scale) only
           ggplot2::scale_y_continuous(
-            breaks = withinstats_1_breaks, guide = ggplot2::guide_axis(cap = "both"),
+            breaks = withinstats_1_breaks, guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE),
             sec.axis = ggplot2::dup_axis(name = NULL, breaks = NULL, labels = NULL)
           ) +
           ggplot2::scale_colour_manual(values = figure_colours) +
