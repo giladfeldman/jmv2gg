@@ -31,7 +31,23 @@ check_label_options <- function(s, input = list()) {
   if (!named(s$level_text) || !all(vapply(s$level_text, function(levels) named(levels) && length(levels) > 0L &&
     all(vapply(levels, is_text, logical(1))), logical(1))))
     stop("level_text must be a named list of named lists of strings (column = list(category = label)).", call. = FALSE)
+  # Two categories with one label would become one category on the figure (their bars,
+  # counts and groups merged), so that is refused.
+  for (column in names(s$level_text)) {
+    if (anyDuplicated(unlist(s$level_text[[column]], use.names = FALSE))) {
+      stop("level_text gives two categories of ", column, " the same label, which would merge them on the figure; ",
+        "give each category its own label.", call. = FALSE)
+    }
+  }
   s
+}
+
+# Label options that name a column no converted figure uses (a misspelt name) do nothing: say so.
+unused_label_notes <- function(style, labels) {
+  unused <- setdiff(unique(c(names(style$label_text), names(style$level_text))), names(labels))
+  if (!length(unused) || !length(labels)) return(list())
+  list(diag_record("warning", "label_not_used", paste0("Label options name ", paste(unused, collapse = ", "),
+    ", which no converted figure uses; check the spelling of the column name", if (length(unused) > 1L) "s", ".")))
 }
 
 # The label of each column a figure uses: the user's text, else the tidied name

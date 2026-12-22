@@ -111,7 +111,9 @@ convert_rmd <- function(text, engine = c("both", "ggplot2", "bettergg"),
         disabled <- TRUE
         diagnostics <- c(diagnostics,list(diag_record("warning","conditional_execution","Generated chunk is disabled because the source eval option is dynamic. Review before enabling.",record$id,chunk_start,label)))
       }
-      statistical_notes <- vapply(generated_result$diagnostics,function(dg) paste0("> **Figure note:** ",dg$message),character(1))
+      # one line each, with no raw HTML: the messages name columns of the source
+      statistical_notes <- vapply(generated_result$diagnostics,function(dg) paste0("> **Figure note:** ",
+        gsub("<", "&lt;", one_line(dg$message), fixed = TRUE)),character(1))
       captions <- vapply(generated_result$plots, function(p) p$caption, character(1))
       heading_lines <- if (isTRUE(options$style$headings)) {
         c("", paste0(strrep("#", min(6L, heading_level + 1L)), " Figures: ", heading))
@@ -150,7 +152,8 @@ convert_rmd <- function(text, engine = c("both", "ggplot2", "bettergg"),
     setup <- c("", "```{r jmv2gg-setup, include=FALSE}", styled$pieces$setup, "```")
     output <- append(output, setup, after = setup_at)
   }
-  new_result(paste(output,collapse="\n"),analyses,diagnostics,engine,plots)
+  diagnostics <- c(diagnostics, unused_label_notes(options$style, labels))
+  new_result(paste(output,collapse="\n"),analyses,diagnostics,engine,plots,labels)
 }
 
 hide_chunk_output <- function(header) {

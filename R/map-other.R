@@ -24,6 +24,13 @@ map_histogram <- function(ctx) {
   students <- isTRUE(arg_value(a, "students", TRUE))
   wilcoxon <- isTRUE(arg_value(a, "wilcoxon", FALSE))
   type <- if (!students && wilcoxon) "nonparametric" else "parametric"
+  if (!students && !wilcoxon && ctx$stats) {
+    add_note(ctx, "No statistics are drawn: the source requests no test (students and wilcoxon are both off).", code = "statistics_not_shown")
+    ctx$stats <- FALSE
+  }
+  if (ctx$stats && students && wilcoxon) {
+    ctx$differs <- c(ctx$differs, "jamovi's table also lists the Wilcoxon signed-rank test, which the figure does not show.")
+  }
   hypothesis <- arg_value(a, "hypothesis", "dt")
   alternative <- switch(hypothesis, gt = "greater", lt = "less", "two.sided")
   prep_input(ctx)
@@ -76,10 +83,12 @@ map_descriptives <- function(ctx) {
   w <- prep_weights(ctx)
   prep_labelled_to_factor(ctx, c(vars, split))
   weight_column <- paste0(ctx$name, "_case_weight")
+  refuse_generated_column(weight_column, c(vars, split))
   add_prep(ctx, paste0(ctx$input, "[[", q(weight_column), "]] <- ", w))
   panel <- NULL
   if (length(split)) {
     panel <- if (length(split) == 1L) split else paste(split, collapse = " / ")
+    if (length(split) > 1L) refuse_generated_column(panel, c(vars, split))
     if (length(split) > 1L) {
       add_prep(ctx, paste0("# One panel per combination of ", paste(split, collapse = ", "), "."),
         paste0(ctx$input, "[[", q(panel), "]] <- interaction(", ctx$input, "[", r_text(split), "], sep = \" / \", drop = TRUE)"))
@@ -154,6 +163,16 @@ map_descriptives <- function(ctx) {
   }
 }
 
+# The figure code adds a column to its copy of the data (the case weights, the panel of two
+# split variables). If the analysis itself uses a column of that name, the added one would
+# replace it and the figure would show the wrong values.
+refuse_generated_column <- function(column, used) {
+  if (column %in% used) {
+    stop("The analysis uses a column named ", column, ", the name the figure code gives a column it adds; ",
+      "rename that column in the data and the analysis.")
+  }
+}
+
 # Contingency tables and proportion tests: stacked bars or pies.
 map_categorical <- function(ctx) {
   a <- ctx$a
@@ -187,6 +206,7 @@ map_categorical <- function(ctx) {
   w <- prep_weights(ctx)
   prep_factor(ctx, c(rows, cols, layers))
   weight_column <- paste0(ctx$name, "_case_weight")
+  refuse_generated_column(weight_column, c(rows, cols, counts, layers))
   add_prep(ctx, paste0(ctx$input, "[[", q(weight_column), "]] <- ", w))
   weighted_test <- paste0("any(", w, " != 1)")
   paired <- fn == "contTablesPaired"
@@ -208,6 +228,18 @@ map_categorical <- function(ctx) {
     add_note(ctx, paste("Only if the data carry jamovi case weights: the figure then shows weighted percentages",
       "and no statistics (see jamovi's table). Unweighted data get the statistics."),
       code = "case_weights", severity = "info")
+  }
+  if (ctx$stats && stats_ok && fn == "contTables") {
+    asked <- c(if (isTRUE(arg_value(a, "chiSqCorr", FALSE))) "the chi-squared test with continuity correction",
+      if (isTRUE(arg_value(a, "likeRat", FALSE))) "the likelihood-ratio test",
+      if (isTRUE(arg_value(a, "fisher", FALSE))) "Fisher's exact test")
+    pearson <- isTRUE(arg_value(a, "chiSq", TRUE))
+    if (length(asked) || !pearson) {
+      add_note(ctx, paste0("The figure's subtitle is Pearson's chi-squared test without continuity correction",
+        if (!pearson) ", which the source switches off (chiSq = FALSE)" else "",
+        if (length(asked)) paste0("; the source asks jamovi for ", paste(asked, collapse = " and "),
+          ", which the figure does not show") else "", ". Report the test from jamovi's table."), code = "test_not_shown")
+    }
   }
   two_way <- length(cols) == 1L
   for (i in seq_along(rows)) {
@@ -345,7 +377,8 @@ map_correlation <- function(ctx) {
         suffix = suffix, packages = "BetterGG")
     }
   }
-  if (wants(ctx, "bettergg")) add_note(ctx, "BetterGG's ggcorrmat() computes its own correlation tests with the correlation package.")
+  if (wants(ctx, "bettergg")) add_note(ctx, paste0("BetterGG's ggcorrmat() computes its own correlation tests with the correlation package.",
+    if (alternative != "two.sided") " Its tests are two-sided; the source's one-sided hypothesis is used in the ggplot2 figure only." else ""))
 }
 
 # Logistic and linear regression (and ggcoefstats).
@@ -384,7 +417,8 @@ map_regression <- function(ctx) {
   terms <- if (length(blocks)) unique(unlist(blocks, recursive = FALSE)) else NULL
   rhs <- model_terms(terms, c(factors, covs))
   prep_input(ctx)
-  prep_columns(ctx, c(dv, factors, covs))
+  # every column the model names, the ones only in blocks included
+  prep_columns(ctx, c(dv, factors, covs, as.character(unlist(blocks))))
   prep_numeric(ctx, c(covs, if (!logistic) dv))
   prep_factor(ctx, c(if (logistic) dv, factors))
   for (ref in arg_value(a, "refLevels", list())) if (is.list(ref) && length(ref$var) == 1 && length(ref$ref) == 1) {

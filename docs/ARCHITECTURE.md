@@ -66,7 +66,7 @@ application server, upload endpoint, database, account system or analytics.
 Rendering in the browser: the risk scan runs first (other engines, child documents
 and page access are refused; the rest must be confirmed); the document runs only on
 the user's chosen files in the WebR virtual file system; the fixed-origin CSP blocks
-outside requests; HTML is sanitised and shown in an iframe with an empty sandbox
+requests to other sites (the page itself and the two WebR package servers stay reachable); HTML is sanitised and shown in an iframe with an empty sandbox
 attribute (no scripts, no same-origin); time limit and Cancel close the worker.
 
 write-build-info.mjs emits release identity; web/tests/check-build-info.mjs tests

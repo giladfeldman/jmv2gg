@@ -2,7 +2,7 @@
 #
 # Layers (each tested): the document runs only in a fresh WebR worker on the
 # user's own files; the page's fixed-origin Content Security Policy refuses
-# outside requests; this scan lists risky constructs before anything runs
+# requests to other sites; this scan lists risky constructs before anything runs
 # (non-R engines are refused); the HTML is shown in a sandboxed frame with no
 # scripts; the browser enforces a time limit. The table of contents and code
 # folding are plain HTML (<details>), so no script is needed.
@@ -29,7 +29,7 @@ rmd_risk_rules <- function() list(
     message = "YAML parameters computed by R code (!r / !expr)."),
   list(code = "source_or_download", refuse = FALSE, where = "code",
     pattern = "\\bsource\\(|download\\.file|\\burl\\(|https?://|\\bcurl::|\\bhttr2?::|\\bsocketConnection|\\bgzcon\\(",
-    message = "Code that reads other files or the internet (source(), downloads, URLs); outside requests are blocked."),
+    message = "Code that reads other files or the internet (source(), downloads, URLs); the page allows requests only to itself and the two WebR package servers."),
   list(code = "system_call", refuse = FALSE, where = "code", pattern = "\\bsystem2?\\(|\\bshell\\(|Sys\\.setenv|\\bsetwd\\(|\\bunlink\\(|file\\.remove",
     message = "System commands or file changes; they stay inside the browser's temporary files."),
   list(code = "knitr_hooks", refuse = FALSE, where = "code", pattern = "knit_hooks|opts_knit|knit_engines|render_markdown",
@@ -52,22 +52,25 @@ scan_rmd_risks <- function(text) {
     if (length(end)) kind[seq_len(end[1])] <- "yaml"
   }
   fence <- "^[ \t]*(`{3,}|~{3,})"
-  inside <- FALSE
+  opener <- NULL
   for (i in seq_along(lines)) {
     if (kind[i] == "yaml") next
-    if (!inside && grepl(paste0(fence, "[ \t]*\\{"), lines[i])) {
+    mark <- trimws(regmatches(lines[i], regexpr(fence, lines[i])))
+    if (is.null(opener) && length(mark) && grepl(paste0(fence, "[ \t]*\\{"), lines[i])) {
       kind[i] <- "header"
-      inside <- TRUE
-    } else if (inside && grepl(paste0(fence, "[ \t]*$"), lines[i])) {
+      opener <- mark
+    } else if (!is.null(opener) && length(mark) && grepl(paste0(fence, "[ \t]*$"), lines[i]) &&
+      substr(mark, 1L, 1L) == substr(opener, 1L, 1L) && nchar(mark) >= nchar(opener)) {
+      # a chunk closes with its own fence character, at least as long as its opening
       kind[i] <- "fence"
-      inside <- FALSE
-    } else if (inside) {
+      opener <- NULL
+    } else if (!is.null(opener)) {
       kind[i] <- "code"
     }
   }
-  # inline R in prose counts as code
+  # inline R in prose counts as code; so does a chunk header, whose options knitr evaluates as R
   inline <- regmatches(lines, gregexpr("`r[ \t][^`]*`", lines))
-  code_text <- ifelse(kind == "code", lines, ifelse(kind == "prose", vapply(inline, paste, "", collapse = " "), ""))
+  code_text <- ifelse(kind %in% c("code", "header"), lines, ifelse(kind == "prose", vapply(inline, paste, "", collapse = " "), ""))
   where <- list(header = ifelse(kind == "header", lines, ""), code = code_text, yaml = ifelse(kind == "yaml", lines, ""))
   findings <- list()
   for (rule in rmd_risk_rules()) {

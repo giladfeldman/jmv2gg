@@ -171,7 +171,9 @@ jamm_model <- function(a) {
     terms_of <- function(v) { e <- eqs[lhs == v]; if (length(e) != 1L) stop("Give one equation for ", v, "."); e[[1]]$terms }
     med_terms <- lapply(mediators, terms_of)
     y_terms <- terms_of(dep)
+    intercepts <- all(vapply(eqs, function(e) isTRUE(e$intercept), logical(1)))
   } else {
+    intercepts <- TRUE
     dep <- arg_variable(a, "dep")
     mediators <- arg_variable(a, "mediators", character())
     mt <- arg_value(a, "mediatorsTerms", list())
@@ -187,7 +189,7 @@ jamm_model <- function(a) {
   declared <- c(dep, mediators, arg_variable(a, "covs", character()), factors)
   list(dep = dep, mediators = mediators, med_terms = med_terms, y_terms = y_terms,
     predictors = setdiff(all_vars, mediators), factors = factors, moderators = mods,
-    declared = declared, formula = !is.null(a$args$formula))
+    declared = declared, formula = !is.null(a$args$formula), intercepts = intercepts)
 }
 
 jamm_refuse <- function(ctx, why) {
@@ -199,6 +201,7 @@ map_jamm <- function(ctx) {
   a <- ctx$a
   mediation_needs_bettergg(ctx)
   model <- jamm_model(a)
+  if (!model$intercepts) jamm_refuse(ctx, "an equation has no intercept (- 1 or 0 +); BetterGG's mediation figures fit one in every equation.")
   if (length(model$factors)) {
     jamm_refuse(ctx, "it has categorical predictors (BetterGG's mediation figures need numeric columns).")
   }
@@ -209,6 +212,12 @@ map_jamm <- function(ctx) {
   if (!ci_type %in% c("standard", "perc", "bca", "bca.simple", "none")) jamm_refuse(ctx, paste0("the interval type '", ci_type, "' has no BetterGG equivalent."))
   boot <- if (ci_type %in% c("standard", "none")) 0L else bootstrap_count(arg_value(a, "bootN", 1000))
   boot_type <- if (ci_type == "perc") "perc" else "bca.simple"
+  if (ci_type == "bca") {
+    ctx$differs <- c(ctx$differs, paste0("the source asks jAMM for the bias-corrected and accelerated bootstrap interval (bca); ",
+      "the figure draws lavaan's bias-corrected interval without the acceleration (bca.simple)."))
+    add_note(ctx, paste0("The source's interval type is \"bca\" (bias-corrected and accelerated); BetterGG offers the bias-corrected ",
+      "interval without acceleration (\"bca.simple\"), so the figure's intervals are of that kind."), code = "interval_method")
+  }
   interactions <- any(grepl(":", c(unlist(model$med_terms), model$y_terms), fixed = TRUE))
   if (interactions) map_jamm_moderated(ctx, model, boot, boot_type, ci_type != "none")
   else map_jamm_mediation(ctx, model, boot, boot_type, ci_type != "none")

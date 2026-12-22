@@ -62,7 +62,9 @@ map_between <- function(ctx) {
   name <- ctx$name
   input <- ctx$input
   prep_input(ctx)
-  prep_columns(ctx, c(dv, factors, covs))
+  # every column the model names, the ones only in modelTerms included: a name that is
+  # not a column would otherwise be looked up outside the data when the model is fitted
+  prep_columns(ctx, c(dv, factors, covs, if (is.null(formula_expr)) as.character(unlist(arg_value(a, "modelTerms")))))
   prep_numeric(ctx, c(dv, covs))
   # jmv's ANOVA and ANCOVA do not apply case weights (tested against jmv), so neither does this model.
   add_prep(ctx, "# Case weights are not applied: jamovi's ANOVA and ANCOVA do not use them.")
@@ -100,6 +102,10 @@ map_between <- function(ctx) {
       " cell weights", if (length(covs) || runtime_split) "; covariates at their mean" else "", ")."),
     paste0(name, "_means <- as.data.frame(stats::confint(emmeans::emmeans(", name, "_model, specs = ", fv,
       ", weights = ", q(emm_weights), "), level = ", ctx$level, "))"))
+  if (!is.null(a$args$emMeans) && !emmeans_cover_all(a, factors)) {
+    ctx$differs <- c(ctx$differs, paste0("the source's emMeans asks jamovi for the marginal means of some factors only ",
+      "(averaged over the others); the figure shows the mean of every cell of the design."))
+  }
   ss <- as.character(arg_value(a, "ss", "3"))
   one_way <- !runtime_split && length(factors) == 1L && !length(covs)
   stats_ok <- ctx$stats
@@ -215,6 +221,21 @@ add_bettergg_source <- function(ctx) {
   ctx$mapping <- "equivalent"
 }
 
+# Does the source's emMeans name the full design (one term with every factor)? A
+# formula (~ g:h) or a literal list (list(c("g", "h"))); anything unreadable counts as no.
+emmeans_cover_all <- function(a, factors) {
+  expr <- a$args$emMeans
+  terms <- tryCatch({
+    if (is.call(expr) && identical(expr[[1]], as.name("~"))) {
+      strsplit(attr(stats::terms(stats::as.formula(r_text(expr), env = emptyenv())), "term.labels"), ":", fixed = TRUE)
+    } else lapply(arg_value(a, "emMeans", list()), function(term) as.character(unlist(term)))
+  }, error = function(e) NULL)
+  if (is.null(terms)) return(FALSE)
+  terms <- Filter(length, terms)
+  if (!length(terms)) return(TRUE)
+  any(vapply(terms, function(term) setequal(gsub("`", "", term), factors), logical(1)))
+}
+
 # anovaOneW (Welch/Fisher) and anovaNP (Kruskal-Wallis): one figure per outcome.
 map_oneway_family <- function(ctx) {
   a <- ctx$a
@@ -244,7 +265,8 @@ map_oneway_family <- function(ctx) {
     dv <- deps[i]
     suffix <- if (length(deps) > 1L) dv
     fig <- if (length(deps) > 1L) paste0(ctx$name, "_", i) else ctx$name
-    caption <- paste0(dv, " by ", group, ": ", if (np) "Kruskal-Wallis" else if (welch) "Welch's ANOVA" else "Fisher's ANOVA", " design.")
+    caption <- paste0(dv, " by ", group, ": ", if (np) "Kruskal-Wallis" else if (welch) "Welch's ANOVA" else
+      if (isTRUE(arg_value(a, "fishers", FALSE))) "Fisher's ANOVA" else "one-way", " design.")
     if (wants(ctx, "ggplot2")) {
       code <- recipe("recipe_betweenrain", data = ctx$input, x = group, y = dv, name = fig, type = type,
         stats = ctx$stats, var.equal = !welch, conf.level = ctx$level)
@@ -288,6 +310,13 @@ map_ttest_independent <- function(ctx) {
   mann <- isTRUE(arg_value(a, "mann", FALSE))
   type <- if (!students && !welchs && mann) "nonparametric" else "parametric"
   var_equal <- students
+  if (!students && !welchs && !mann && ctx$stats) {
+    add_note(ctx, "No statistics are drawn: the source requests no test (students, welchs and mann are all off).", code = "statistics_not_shown")
+    ctx$stats <- FALSE
+  }
+  if (ctx$stats && mann && type == "parametric") {
+    ctx$differs <- c(ctx$differs, "jamovi's table also lists the Mann-Whitney test, which the figure does not show.")
+  }
   hypothesis <- arg_value(a, "hypothesis", "different")
   alternative <- switch(hypothesis, oneGreater = "greater", twoGreater = "less", "two.sided")
   ctx$describe <- paste0("every observation and its distribution in the two groups of ", group,
@@ -473,6 +502,13 @@ map_ttest_paired <- function(ctx) {
   students <- isTRUE(arg_value(a, "students", TRUE))
   wilcoxon <- isTRUE(arg_value(a, "wilcoxon", FALSE))
   type <- if (!students && wilcoxon) "nonparametric" else "parametric"
+  if (!students && !wilcoxon && ctx$stats) {
+    add_note(ctx, "No statistics are drawn: the source requests no test (students and wilcoxon are both off).", code = "statistics_not_shown")
+    ctx$stats <- FALSE
+  }
+  if (ctx$stats && students && wilcoxon) {
+    ctx$differs <- c(ctx$differs, "jamovi's table also lists the Wilcoxon signed-rank test, which the figure does not show.")
+  }
   hypothesis <- arg_value(a, "hypothesis", "different")
   alternative <- switch(hypothesis, oneGreater = "greater", twoGreater = "less", "two.sided")
   ctx$describe <- "each participant's two values (joined by a dashed line), their distribution, and the two means."

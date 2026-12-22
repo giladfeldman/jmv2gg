@@ -7,6 +7,13 @@
 
 generate_analysis <- function(a, engine, options) {
   if (a$status == "unsupported") stop("This function or argument signature is not supported: ", a$function_name)
+  # An unnamed argument after the ones the signature knows by position would be dropped
+  # (a third unnamed argument of descriptives() is its splitBy): refuse it instead.
+  unread <- grep("^\\.\\.[0-9]+$", names(a$args), value = TRUE)
+  if (length(unread)) {
+    stop("Unnamed argument ", paste(sub("^\\.\\.", "", unread), collapse = ", "), " of ", a$function_name,
+      "() is not read by position; name it (for example splitBy = ...) and convert again.")
+  }
   ctx <- new_context(a, engine, options)
   mapper <- analysis_mapper(a$function_name)
   if (is.null(mapper)) stop("Mapping is not yet implemented for ", a$function_name, ". Original code and inference are preserved.")
@@ -66,7 +73,16 @@ new_context <- function(a, engine, options) {
 
 # ---- small helpers used by the mappings ------------------------------------
 
-add_prep <- function(ctx, ...) ctx$prep <- c(ctx$prep, ...)
+# Text written into a comment or a note stays on its line: a line break inside it (a
+# column name can hold one) would end the comment and start a line of code.
+one_line <- function(x) gsub("[[:cntrl:]]+", " ", x)
+
+add_prep <- function(ctx, ...) {
+  lines <- c(...)
+  comment <- grepl("^[[:space:]]*#", lines)
+  lines[comment] <- one_line(lines[comment])
+  ctx$prep <- c(ctx$prep, lines)
+}
 
 add_note <- function(ctx, message, code = "alternative_analysis", severity = "warning") {
   ctx$diagnostics <- c(ctx$diagnostics, list(diag_record(severity, code, message, ctx$a$id, ctx$a$line)))
@@ -81,8 +97,17 @@ unavailable <- function(ctx, message) {
 # A figure: `code` creates `object`; the block shows and saves it.
 add_figure <- function(ctx, engine, code, object, caption, suffix = NULL, packages = character(), note = NULL) {
   stem <- paste(c(ctx$name, engine, if (!is.null(suffix)) safe_id(suffix)), collapse = "-")
+  # Two columns can give the same file name ("a b" and "a-b"): number the later ones,
+  # so no figure file overwrites another.
+  used <- vapply(ctx$figures, function(f) f$stem, character(1))
+  first <- stem
+  k <- 1L
+  while (stem %in% used) {
+    k <- k + 1L
+    stem <- paste0(first, "-", k)
+  }
   ctx$figures[[length(ctx$figures) + 1L]] <- list(engine = engine, code = code, object = object,
-    caption = caption, stem = stem, note = note)
+    caption = one_line(caption), stem = stem, note = if (!is.null(note)) one_line(note))
   ctx$packages <- c(ctx$packages, engine_packages(engine, packages))
   invisible(stem)
 }

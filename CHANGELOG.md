@@ -1,3 +1,30 @@
+# jmv2gg (development version, not released)
+
+Changes from a review of 0.2.9. The package version and the browser package are unchanged until
+the next release.
+
+- Source options that were dropped without a note are now reported:
+  an unnamed argument past the ones read by position (a third unnamed argument of
+  `descriptives()`) stops that analysis with the reason; `emMeans` for some factors only,
+  a contingency table's continuity-corrected, likelihood-ratio or Fisher test (or
+  `chiSq = FALSE`), a t-test call with every test switched off (the figure then shows no
+  statistics), a second test the figure does not show, jAMM's `bca` interval (drawn as lavaan's
+  `bca.simple`) and a one-sided correlation hypothesis on the BetterGG matrix each get a note.
+- A jAMM formula without an intercept is refused, as the other mediation and moderation
+  sources already were.
+- A variable named only in `modelTerms` or `blocks` is checked against the data like every other
+  column, so a misspelt name stops the figure instead of being looked up outside the data.
+- Two columns whose names give the same file name ("a b" and "a-b") get numbered figure files;
+  an analysis column named like a column the figure code adds (`<name>_case_weight`, the
+  "a / b" panel column) is refused.
+- Text taken from the source stays text: comment lines, captions and figure notes are written
+  on one line, and figure notes in a converted document carry no raw HTML.
+- The browser preview's risk scan reads chunk headers as code and closes a chunk only with its
+  own fence; its message about outside requests names what the page allows.
+- `convert_rmd()` lists figure labels in its manifest like `convert_code()`; `level_text` that
+  gives two categories one label is refused; label options that name no figure column are
+  reported.
+
 # jmv2gg 0.2.9
 
 - Uses BetterGG 0.2.6 (tag v0.2.6; native R and the browser package). Generated BetterGG figures

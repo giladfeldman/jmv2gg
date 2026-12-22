@@ -1,0 +1,184 @@
+# Regressions from the December 2026 review: source options that were dropped
+# without a note, text from the source that reached generated code or Markdown
+# as more than text, and figure files or columns that replaced one another.
+conv <- function(code, engine = "both", style = list(), ...) {
+  convert_code(code, engine = engine, style = style, figures = list(dpi = 72, width = 3, height = 2), ...)
+}
+messages_of <- function(result) vapply(result$diagnostics, function(d) d$message, character(1))
+codes_of <- function(result) vapply(result$diagnostics, function(d) d$code, character(1))
+status_of <- function(result) vapply(result$analyses, function(a) a$status, character(1))
+
+test_that("D1: a line break in a column name never starts a line of generated code", {
+  name <- "y\njmv2gg_marker <- TRUE\n#"
+  quoted <- encodeString(name, quote = "\"")
+  sources <- c(
+    paste0("jmv::ANOVA(data = d, dep = ", quoted, ", factors = \"g\")"),
+    paste0("jmv::ttestIS(data = d, vars = ", quoted, ", group = \"g\")"),
+    paste0("jmv::ttestPS(data = d, pairs = list(list(i1 = ", quoted, ", i2 = \"x\")))"),
+    paste0("jmv::descriptives(data = d, vars = \"x\", splitBy = c(", quoted, ", \"g\"))"),
+    paste0("jmv::contTables(data = d, rows = ", quoted, ", cols = \"g\")"),
+    paste0("jmv::corrMatrix(data = d, vars = c(", quoted, ", \"x\"))"),
+    paste0("jmv::anovaOneW(data = d, deps = ", quoted, ", group = \"g\")"),
+    paste0("jmv::reliability(data = d, vars = c(", quoted, ", \"x\"))")
+  )
+  for (source in sources) for (engine in c("ggplot2", "bettergg")) {
+    result <- conv(source, engine = engine)
+    if (result$status == "failed") next
+    parsed <- parse(text = result$text, keep.source = FALSE)
+    expect_false("jmv2gg_marker" %in% all.names(parsed), info = paste(engine, substr(source, 1, 30)))
+  }
+  # at least the ANOVA converts, so the check above is not empty
+  expect_identical(conv(sources[1], engine = "bettergg")$status, "complete")
+})
+
+test_that("D2: figure notes in a converted document are one line each, without raw HTML", {
+  rmd <- paste(c("```{r}",
+    "jmv::anovaRM(data = d, rm = list(list(label = \"cond\", levels = c(\"a\", \"b\"))),",
+    "  rmCells = list(list(measure = \"m1\", cell = \"a\"), list(measure = \"m2\", cell = \"b\"),",
+    "    list(measure = \"x\\n\\n<b id=marker>raw</b>\", cell = \"zzz\")))",
+    "```"), collapse = "\n")
+  result <- convert_rmd(rmd, engine = "bettergg")
+  lines <- strsplit(result$text, "\n", fixed = TRUE)[[1]]
+  expect_false(any(grepl("^<b id=marker>", lines)))
+  expect_false(any(grepl("<b id=marker>", lines[grepl("^> \\*\\*Figure note", lines)], fixed = TRUE)))
+})
+
+test_that("D3: the risk scan reads chunk headers as code and closes a chunk only with its own fence", {
+  doc <- function(...) paste(c(...), collapse = "\n")
+  expect_true(scan_rmd_risks(doc("```{r, fig.cap=webr::eval_js(\"1\")}", "1", "```"))$refused)
+  expect_true(scan_rmd_risks(doc("````{r}", "x <- 1", "```", "webr::eval_js(\"1\")", "````"))$refused)
+  # unchanged: an ordinary document has no findings, an ordinary refusal still refuses
+  plain <- scan_rmd_risks(doc("```{r setup, include=FALSE}", "x <- 1", "```", "", "~~~{r}", "y <- 2", "~~~"))
+  expect_false(plain$refused)
+  expect_length(plain$findings, 0L)
+  expect_identical(plain$chunks, 2L)
+  expect_true(scan_rmd_risks(doc("```{r}", "webr::eval_js(\"1\")", "```"))$refused)
+})
+
+test_that("D4: an unnamed argument past the known positions is refused, not dropped", {
+  result <- conv("jmv::descriptives(d, \"y\", \"group\")")
+  expect_identical(status_of(result), "unsupported")
+  expect_match(paste(messages_of(result), collapse = " "), "not read by position")
+  named <- conv("jmv::descriptives(d, \"y\", splitBy = \"group\")")
+  expect_identical(status_of(named), "converted")
+  expect_match(named$text, "\"group\"", fixed = TRUE)
+  expect_identical(status_of(conv("jmv::ttestIS(d, \"y\", \"g\")")), "converted")
+})
+
+test_that("D5: emMeans for some factors only is named as a difference", {
+  some <- conv("jmv::ANOVA(data = d, dep = \"y\", factors = c(\"g\", \"h\", \"k\"), emMeans = ~g:h)", engine = "ggplot2")
+  expect_match(gsub("\n#\\s+", " ", some$text), "marginal means of some factors only")
+  all_cells <- conv("jmv::ANOVA(data = d, dep = \"y\", factors = c(\"g\", \"h\"), emMeans = ~g:h)", engine = "ggplot2")
+  expect_false(grepl("some factors only", gsub("\n#\\s+", " ", all_cells$text)))
+  listed <- conv("jmv::ANOVA(data = d, dep = \"y\", factors = c(\"g\", \"h\"), emMeans = list(\"g\"))", engine = "ggplot2")
+  expect_match(gsub("\n#\\s+", " ", listed$text), "marginal means of some factors only")
+  none <- conv("jmv::ANOVA(data = d, dep = \"y\", factors = c(\"g\", \"h\"))", engine = "ggplot2")
+  expect_false(grepl("some factors only", gsub("\n#\\s+", " ", none$text)))
+})
+
+test_that("D6: contingency tests the figure does not show are named", {
+  stats <- list(stats = TRUE)
+  corrected <- conv("jmv::contTables(data = d, rows = \"a\", cols = \"b\", chiSqCorr = TRUE)", engine = "ggplot2", style = stats)
+  expect_true("test_not_shown" %in% codes_of(corrected))
+  expect_match(paste(messages_of(corrected), collapse = " "), "continuity correction")
+  fisher <- conv("jmv::contTables(data = d, rows = \"a\", cols = \"b\", chiSq = FALSE, fisher = TRUE)", engine = "ggplot2", style = stats)
+  expect_match(paste(messages_of(fisher), collapse = " "), "Fisher's exact test")
+  expect_match(paste(messages_of(fisher), collapse = " "), "chiSq = FALSE", fixed = TRUE)
+  plain <- conv("jmv::contTables(data = d, rows = \"a\", cols = \"b\")", engine = "ggplot2", style = stats)
+  expect_false("test_not_shown" %in% codes_of(plain))
+  off <- conv("jmv::contTables(data = d, rows = \"a\", cols = \"b\", chiSqCorr = TRUE)", engine = "ggplot2")
+  expect_false("test_not_shown" %in% codes_of(off))
+})
+
+test_that("D7: a source that requests no test gets no statistics; a second test is named", {
+  stats <- list(stats = TRUE)
+  none <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\", students = FALSE, welchs = FALSE, mann = FALSE)", engine = "ggplot2", style = stats)
+  expect_true("statistics_not_shown" %in% codes_of(none))
+  expect_false(grepl("two_sample_test", none$text, fixed = TRUE))
+  none_bgg <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\", students = FALSE, welchs = FALSE, mann = FALSE)", engine = "bettergg", style = stats)
+  expect_match(none_bgg$text, "results.subtitle = FALSE", fixed = TRUE)
+  both <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\", students = FALSE, welchs = TRUE, mann = TRUE)", engine = "ggplot2", style = stats)
+  expect_match(gsub("\n#\\s+", " ", both$text), "also lists the Mann-Whitney test")
+  paired_none <- conv("jmv::ttestPS(data = d, pairs = list(list(i1 = \"y\", i2 = \"x\")), students = FALSE, wilcoxon = FALSE)", engine = "ggplot2", style = stats)
+  expect_true("statistics_not_shown" %in% codes_of(paired_none))
+  paired_both <- conv("jmv::ttestPS(data = d, pairs = list(list(i1 = \"y\", i2 = \"x\")), students = TRUE, wilcoxon = TRUE)", engine = "ggplot2", style = stats)
+  expect_match(gsub("\n#\\s+", " ", paired_both$text), "also lists the Wilcoxon signed-rank test")
+  one_none <- conv("jmv::ttestOneS(data = d, vars = \"y\", students = FALSE, wilcoxon = FALSE)", engine = "ggplot2", style = stats)
+  expect_true("statistics_not_shown" %in% codes_of(one_none))
+  usual <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\")", engine = "ggplot2", style = stats)
+  expect_false("statistics_not_shown" %in% codes_of(usual))
+  expect_match(usual$text, "two_sample_test", fixed = TRUE)
+  oneway <- conv("jmv::anovaOneW(data = d, deps = \"y\", group = \"g\", welchs = FALSE, fishers = FALSE)", engine = "ggplot2", style = stats)
+  expect_false(grepl("Fisher's ANOVA design", oneway$text, fixed = TRUE))
+})
+
+test_that("D8: a jAMM equation without an intercept is refused; bca is named as bca.simple", {
+  free <- conv("jamm::jammGLM(formula = \"m ~ x - 1; y ~ m + x - 1\", data = d)", engine = "bettergg")
+  expect_identical(status_of(free), "unsupported")
+  expect_match(paste(messages_of(free), collapse = " "), "no intercept")
+  usual <- conv("jamm::jammGLM(formula = \"m ~ x; y ~ m + x\", data = d)", engine = "bettergg")
+  expect_identical(status_of(usual), "converted")
+  bca <- conv("jamm::jammGLM(formula = \"m ~ x; y ~ m + x\", data = d, ciType = \"bca\", bootN = 1000)", engine = "bettergg")
+  expect_true("interval_method" %in% codes_of(bca))
+  expect_match(bca$text, "ci.type = \"bca.simple\"", fixed = TRUE)
+  expect_false("interval_method" %in% codes_of(conv("jamm::jammGLM(formula = \"m ~ x; y ~ m + x\", data = d, ciType = \"perc\", bootN = 1000)", engine = "bettergg")))
+})
+
+test_that("D9: two columns never share a figure file", {
+  result <- conv("jmv::ttestIS(data = d, vars = c(\"a b\", \"a-b\"), group = \"g\")", engine = "bettergg")
+  files <- vapply(result$manifest$plots, function(p) p$filename, character(1))
+  expect_length(files, 2L)
+  expect_identical(anyDuplicated(files), 0L)
+  # names that do not clash keep their file names
+  plain <- conv("jmv::ttestIS(data = d, vars = c(\"a\", \"b\"), group = \"g\")", engine = "bettergg")
+  expect_identical(vapply(plain$manifest$plots, function(p) p$filename, character(1)),
+    c("figures/ttest_1-bettergg-a.png", "figures/ttest_1-bettergg-b.png"))
+})
+
+test_that("D10: an analysis column named like a column the figure code adds is refused", {
+  weight <- conv("jmv::descriptives(data = d, vars = \"descriptives_1_case_weight\", hist = TRUE)", engine = "ggplot2")
+  expect_identical(status_of(weight), "unsupported")
+  expect_match(paste(messages_of(weight), collapse = " "), "the figure code gives a column it adds")
+  panel <- conv("jmv::descriptives(data = d, vars = \"g / h\", splitBy = c(\"g\", \"h\"), hist = TRUE)", engine = "ggplot2")
+  expect_identical(status_of(panel), "unsupported")
+  expect_identical(status_of(conv("jmv::descriptives(data = d, vars = \"y\", splitBy = c(\"g\", \"h\"), hist = TRUE)", engine = "ggplot2")), "converted")
+})
+
+test_that("D11: a variable named only in modelTerms or blocks must be a column of the data", {
+  set.seed(14)
+  d <- data.frame(y = rnorm(30), x = rnorm(30), g = factor(rep(c("a", "b", "c"), 10)))
+  z <- rnorm(30)
+  assign("z", z, envir = globalenv())
+  on.exit(rm("z", envir = globalenv()), add = TRUE)
+  expect_warning(run_generated("jmv::linReg(data = d, dep = \"y\", covs = \"x\", blocks = list(list(\"x\", \"z\")))", d),
+    "Column\\(s\\) not found: z")
+  expect_match(generated_code("jmv::ANOVA(data = d, dep = \"y\", factors = \"g\", modelTerms = list(\"g\", c(\"g\", \"zz\")))"),
+    "setdiff(c(\"y\", \"g\", \"zz\")", fixed = TRUE)
+  # a complete model is drawn as before
+  env <- run_generated("jmv::linReg(data = d, dep = \"y\", covs = \"x\", blocks = list(list(\"x\")))", d)
+  expect_true(any(vapply(ls(env), function(n) inherits(get(n, env), "ggplot"), logical(1))))
+})
+
+test_that("D12: a converted document lists its figure labels like converted code", {
+  rmd <- paste(c("```{r}", "jmv::ANOVA(data = d, dep = \"y\", factors = \"g\")", "```"), collapse = "\n")
+  expect_identical(convert_rmd(rmd)$manifest$labels, conv("jmv::ANOVA(data = d, dep = \"y\", factors = \"g\")")$manifest$labels)
+  expect_length(convert_rmd(rmd)$manifest$labels, 2L)
+})
+
+test_that("D13: label options that would merge categories, or that name no figure column, are reported", {
+  expect_error(conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\")",
+    style = list(level_text = list(g = list(ctrl = "Control", control = "Control")))), "same label")
+  typo <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\")", style = list(label_text = list(trust_scor = "Trust")))
+  expect_true("label_not_used" %in% codes_of(typo))
+  expect_match(paste(messages_of(typo), collapse = " "), "trust_scor")
+  fine <- conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\")",
+    style = list(label_text = list(y = "Outcome"), level_text = list(g = list(a = "Group A", b = "Group B"))))
+  expect_false("label_not_used" %in% codes_of(fine))
+})
+
+test_that("D14: a one-sided jamovi correlation says that the BetterGG figure is two-sided", {
+  one <- conv("jmv::corrMatrix(data = d, vars = c(\"v\", \"w\"), hypothesis = \"pos\")")
+  expect_match(paste(messages_of(one), collapse = " "), "two-sided; the source's one-sided hypothesis")
+  two <- conv("jmv::corrMatrix(data = d, vars = c(\"v\", \"w\"))")
+  expect_false(grepl("one-sided", paste(messages_of(two), collapse = " "), fixed = TRUE))
+})

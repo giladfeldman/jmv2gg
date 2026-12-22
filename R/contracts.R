@@ -55,6 +55,7 @@ convert_code <- function(code, engine = c("both", "ggplot2", "bettergg"),
       diagnostics <- c(diagnostics, out$diagnostics)
     }
   }
+  diagnostics <- c(diagnostics, unused_label_notes(options$style, labels))
   setup <- if (length(plots)) figure_setup_code(options, packages, labels) else character()
   if (length(setup)) {
     styled <- style_generated(c(list(setup = setup), insertions), options)
