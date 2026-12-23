@@ -6,6 +6,12 @@ conv <- function(code, engine = "both", style = list(), ...) {
 }
 messages_of <- function(result) vapply(result$diagnostics, function(d) d$message, character(1))
 codes_of <- function(result) vapply(result$diagnostics, function(d) d$code, character(1))
+# the generated code without its comment lines: the header repeats the source call, so a
+# search of the whole result finds every option of the source whatever the figure does
+code_lines <- function(source, engine = "ggplot2", style = list()) {
+  lines <- strsplit(generated_code(source, engine = engine, style = style), "\n", fixed = TRUE)[[1]]
+  paste(lines[!grepl("^\\s*#", lines)], collapse = "\n")
+}
 status_of <- function(result) vapply(result$analyses, function(a) a$status, character(1))
 
 test_that("D1: a line break in a column name never starts a line of generated code", {
@@ -181,4 +187,109 @@ test_that("D14: a one-sided jamovi correlation says that the BetterGG figure is 
   expect_match(paste(messages_of(one), collapse = " "), "two-sided; the source's one-sided hypothesis")
   two <- conv("jmv::corrMatrix(data = d, vars = c(\"v\", \"w\"))")
   expect_false(grepl("one-sided", paste(messages_of(two), collapse = " "), fixed = TRUE))
+})
+
+test_that("D15: the direction and the trimming of a gghistostats source reach the ggplot2 figure", {
+  stats <- list(stats = TRUE)
+  one <- conv("ggstatsplot::gghistostats(data = d, x = v, test.value = 1, alternative = \"greater\", type = \"robust\", tr = 0.1)",
+    engine = "ggplot2", style = stats)
+  expect_identical(status_of(one), "converted")
+  expect_match(one$text, "alternative = \"greater\"", fixed = TRUE)
+  expect_match(one$text, "tr = 0.1,", fixed = TRUE)
+  usual <- conv("ggstatsplot::gghistostats(data = d, x = v, test.value = 1)", engine = "ggplot2", style = stats)
+  expect_match(usual$text, "alternative = \"two.sided\"", fixed = TRUE)
+  expect_match(usual$text, "tr = 0.2,", fixed = TRUE)
+  # the number on the figure is the one-sided p of the source plot
+  set.seed(3)
+  d <- data.frame(v = rnorm(40))
+  env <- run_generated("ggstatsplot::gghistostats(data = d, x = v, test.value = -0.3, alternative = \"greater\")", d, style = stats)
+  expect_equal(env$histostats_1_test$p.value[[1]], stats::t.test(d$v, mu = -0.3, alternative = "greater")$p.value)
+  two <- run_generated("ggstatsplot::gghistostats(data = d, x = v, test.value = -0.3)", d, style = stats)
+  expect_equal(two$histostats_1_test$p.value[[1]], stats::t.test(d$v, mu = -0.3)$p.value)
+})
+
+test_that("D16: miss = \"listwise\" with several outcomes is named as a difference", {
+  flat <- function(result) gsub("\n#\\s+", " ", result$text)
+  note <- "the source sets miss = \"listwise\""
+  expect_match(flat(conv("jmv::ttestIS(data = d, vars = c(\"y\", \"x\"), group = \"g\", miss = \"listwise\")", engine = "ggplot2")), note, fixed = TRUE)
+  expect_match(flat(conv("jmv::ttestOneS(data = d, vars = c(\"y\", \"x\"), miss = \"listwise\")", engine = "ggplot2")), note, fixed = TRUE)
+  expect_match(flat(conv("jmv::ttestPS(data = d, pairs = list(list(i1 = \"y\", i2 = \"x\"), list(i1 = \"y\", i2 = \"z\")), miss = \"listwise\")", engine = "ggplot2")), note, fixed = TRUE)
+  expect_match(flat(conv("jmv::anovaOneW(data = d, deps = c(\"y\", \"x\"), group = \"g\", miss = \"listwise\")", engine = "ggplot2")), note, fixed = TRUE)
+  # one outcome: listwise and per-analysis are the same rows; the default is per analysis
+  expect_no_match(flat(conv("jmv::ttestIS(data = d, vars = \"y\", group = \"g\", miss = \"listwise\")", engine = "ggplot2")), note, fixed = TRUE)
+  expect_no_match(flat(conv("jmv::ttestIS(data = d, vars = c(\"y\", \"x\"), group = \"g\")", engine = "ggplot2")), note, fixed = TRUE)
+  expect_no_match(flat(conv("jmv::ttestIS(data = d, vars = c(\"y\", \"x\"), group = \"g\", miss = \"perAnalysis\")", engine = "ggplot2")), note, fixed = TRUE)
+})
+
+test_that("D17: a partial correlation matrix is not drawn as an ordinary one", {
+  source <- "ggstatsplot::ggcorrmat(data = d, cor.vars = c(\"x\", \"y\", \"z\"), partial = TRUE)"
+  both <- conv(source)
+  expect_match(both$text, "BetterGG::ggcorrmat(", fixed = TRUE)
+  expect_false(grepl("utils::combn(", both$text, fixed = TRUE))
+  expect_match(paste(messages_of(both), collapse = " "), "partial correlations", fixed = TRUE)
+  expect_identical(status_of(conv(source, engine = "ggplot2")), "unsupported")
+  # a value only known when the code runs may be TRUE
+  expect_identical(status_of(conv(sub("TRUE", "flag", source), engine = "ggplot2")), "unsupported")
+  expect_identical(status_of(conv(sub("TRUE", "flag", source), engine = "bettergg")), "converted")
+  for (usual in c("", ", partial = FALSE")) {
+    code <- code_lines(paste0("ggstatsplot::ggcorrmat(data = d, cor.vars = c(\"x\", \"y\", \"z\"), title = \"Scales\"", usual, ")"))
+    expect_match(code, "utils::combn(", fixed = TRUE)
+    expect_match(code, "title = \"Scales\"", fixed = TRUE)
+  }
+})
+
+test_that("D18: a bar or pie source with unequal expected shares gets no test of equal shares", {
+  stats <- list(stats = TRUE)
+  d <- data.frame(x = rep(c("a", "b"), c(30, 70)), g = rep(c("u", "v"), 50))
+  # the source plot tests 30/70 against .3/.7 (p = 1); equal shares would give p < .001
+  expect_equal(stats::chisq.test(c(30, 70), p = c(.3, .7))$p.value, 1)
+  for (source in c("ggstatsplot::ggpiestats(data = d, x = x, ratio = c(0.3, 0.7))",
+    "ggstatsplot::ggbarstats(data = d, x = x, y = g, ratio = c(0.3, 0.7))")) {
+    result <- conv(source, engine = "ggplot2", style = stats)
+    expect_true("statistics_not_shown" %in% codes_of(result), info = source)
+    env <- run_generated(source, d, style = stats)
+    expect_false(any(grepl("_test$|_bar_tests$|_subtitle$", ls(env))), info = source)
+  }
+  # equal shares are the usual test
+  env <- run_generated("ggstatsplot::ggpiestats(data = d, x = x, ratio = c(0.5, 0.5))", d, style = stats)
+  expect_equal(env$piestats_1_test$p.value[[1]], stats::chisq.test(c(30, 70))$p.value)
+})
+
+test_that("D19: the interval level and the titles of a ggstatsplot source reach the ggplot2 figure", {
+  stats <- list(stats = TRUE)
+  d <- data.frame(x = rep(c("a", "b"), c(30, 70)), g = rep(c("u", "v"), 50))
+  env <- run_generated("ggstatsplot::ggpiestats(data = d, x = x, conf.level = 0.99)", d, style = stats)
+  expect_equal(env$piestats_1_test$conf.level[[1]], 0.99)
+  usual <- run_generated("ggstatsplot::ggpiestats(data = d, x = x)", d, style = stats)
+  expect_equal(usual$piestats_1_test$conf.level[[1]], 0.95)
+  bars <- run_generated("ggstatsplot::ggbarstats(data = d, x = x, y = g, xlab = \"Group\", legend.title = \"Answer\", title = \"Shares\", conf.level = 0.99)",
+    d, style = stats)
+  expect_equal(bars$barstats_1_test$conf.level[[1]], 0.99)
+  bars <- code_lines("ggstatsplot::ggbarstats(data = d, x = x, y = g, xlab = \"Group\", legend.title = \"Answer\", title = \"Shares\")")
+  for (text in c("\"Group\"", "\"Answer\"", "\"Shares\"")) expect_match(bars, text, fixed = TRUE)
+  scatter <- code_lines("ggstatsplot::ggscatterstats(data = d, x = v, y = w, type = \"robust\", tr = 0.1)", style = stats)
+  expect_match(scatter, "tr = 0.1,", fixed = TRUE)
+  coefs <- code_lines("ggstatsplot::ggcoefstats(x = fit, xlab = \"Slope\", ylab = \"Predictor\", title = \"Model\")")
+  for (text in c("\"Slope\"", "\"Predictor\"", "\"Model\"")) expect_match(coefs, text, fixed = TRUE)
+})
+
+test_that("D20: a computed or empty title does not stop a conversion", {
+  sources <- c(
+    "ggstatsplot::ggbarstats(data = d, x = x, y = g, title = my_title)",
+    "ggstatsplot::ggpiestats(data = d, x = x, legend.title = paste(\"A\", \"B\"))",
+    "ggstatsplot::ggbetweenstats(data = d, x = g, y = v, ylab = my_title)",
+    "ggstatsplot::ggwithinstats(data = d, x = g, y = v, title = my_title)",
+    "ggstatsplot::gghistostats(data = d, x = v, xlab = my_title)",
+    "ggstatsplot::ggscatterstats(data = d, x = v, y = w, title = my_title)",
+    "ggstatsplot::ggcorrmat(data = d, cor.vars = c(\"v\", \"w\"), title = my_title)",
+    "ggstatsplot::ggcoefstats(x = fit, xlab = my_title)")
+  for (source in sources) {
+    for (engine in c("both", "bettergg")) expect_identical(status_of(conv(source, engine = engine)), "converted", info = paste(engine, source))
+    expect_true("label_not_used" %in% codes_of(conv(source, engine = "ggplot2")), info = source)
+    # the BetterGG figure is the source call, which keeps the expression
+    expect_false("label_not_used" %in% codes_of(conv(source, engine = "bettergg")), info = source)
+  }
+  empty <- conv("ggstatsplot::ggcoefstats(x = fit, ylab = NULL, title = NULL)", engine = "ggplot2")
+  expect_identical(status_of(empty), "converted")
+  expect_false("label_not_used" %in% codes_of(empty))
 })

@@ -114,6 +114,18 @@ add_figure <- function(ctx, engine, code, object, caption, suffix = NULL, packag
 
 wants <- function(ctx, engine) engine %in% ctx$engines
 
+# A title or axis title of the source call, for the ggplot2 figure. NULL (written out or
+# left out) gives the default; text computed by code (title = my_title) cannot be read
+# without running it, so the figure keeps the default and a note names the option.
+arg_text <- function(ctx, name, default = NULL) {
+  value <- tryCatch(arg_value(ctx$a, name), error = function(e) {
+    if (wants(ctx, "ggplot2")) add_note(ctx, paste0(name, " = is computed by code in the source, so the ggplot2 figure does not show it; ",
+      "set it in the generated code."), code = "label_not_used")
+    NULL
+  })
+  if (is.null(value)) default else value
+}
+
 q <- function(x) r_string(x)
 
 # The source call's options, written for the header comment.

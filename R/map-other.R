@@ -13,7 +13,9 @@ map_histogram <- function(ctx) {
     if (wants(ctx, "ggplot2")) {
       code <- recipe("recipe_histostats", data = ctx$input, x = x, name = ctx$name, type = arg_value(a, "type", "parametric"),
         stats = ctx$stats, test.value = arg_value(a, "test.value", 0), conf.level = ctx$level,
-        binwidth = arg_value(a, "binwidth"), xlab = arg_value(a, "xlab", x), title = arg_value(a, "title"))
+        # the direction of the test and the trimming of a robust test, as the source plot had them
+        alternative = arg_value(a, "alternative", "two.sided"), tr = arg_value(a, "tr", 0.2),
+        binwidth = arg_value(a, "binwidth"), xlab = arg_text(ctx, "xlab", x), title = arg_text(ctx, "title"))
       add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), paste0("Distribution of ", x, "."),
         packages = if (ctx$stats) "statsExpressions")
     }
@@ -37,6 +39,7 @@ map_histogram <- function(ctx) {
   prep_columns(ctx, vars)
   prep_refuse_weights(ctx, "one-sample t-test")
   prep_numeric(ctx, vars)
+  listwise_differs(ctx, length(vars))
   ctx$describe <- paste0("the distribution of each outcome with its ", if (type == "parametric") "mean" else "median",
     " marked; the test value is ", test_value, ".")
   if (ctx$stats) ctx$differs <- c(ctx$differs, if (type == "parametric")
@@ -297,18 +300,32 @@ map_gg_categorical <- function(ctx) {
   prep_columns(ctx, c(x, y, counts))
   bar <- ctx$fn == "ggbarstats"
   if (bar && length(y) != 1L) stop("ggbarstats needs x and y columns.")
+  # ratio = sets the expected shares of the source's tests (overall and within each bar);
+  # the ggplot2 figure tests equal shares, so it draws no statistics for any other ratio.
+  stats <- ctx$stats
+  ratio <- tryCatch(arg_value(a, "ratio"), error = function(e) NA)
+  if (stats && length(ratio) && (anyNA(ratio) || length(unique(ratio)) > 1L)) {
+    if (wants(ctx, "ggplot2")) add_note(ctx, paste("The ggplot2 figure draws no statistics: the source tests the expected",
+      "shares given in ratio =, and this figure only tests equal shares."), code = "statistics_not_shown")
+    stats <- FALSE
+  }
+  # titles as the source gives them; without them the recipes use the column names
+  text <- list(title = arg_text(ctx, "title"), legend.title = arg_text(ctx, "legend.title"),
+    xlab = if (bar) arg_text(ctx, "xlab"))
+  text <- text[!vapply(text, is.null, logical(1))]
   ctx$describe <- paste0("the percentage of each category of ", x, if (length(y)) paste0(" within ", y), ".")
   if (wants(ctx, "ggplot2")) {
     code <- if (bar) {
-      recipe("recipe_barstats", data = ctx$input, x = x, y = y, name = ctx$name, counts = if (length(counts)) counts,
-        stats = ctx$stats, type = arg_value(a, "type", "parametric"), paired = isTRUE(arg_value(a, "paired", FALSE)))
+      do.call(recipe, c(list("recipe_barstats", data = ctx$input, x = x, y = y, name = ctx$name,
+        counts = if (length(counts)) counts, stats = stats, conf.level = ctx$level,
+        type = arg_value(a, "type", "parametric"), paired = isTRUE(arg_value(a, "paired", FALSE))), text))
     } else {
-      recipe("recipe_piestats", data = ctx$input, x = x, y = if (length(y)) y, name = ctx$name,
-        counts = if (length(counts)) counts, stats = ctx$stats, type = arg_value(a, "type", "parametric"),
-        paired = isTRUE(arg_value(a, "paired", FALSE)), max_labels = 12)
+      do.call(recipe, c(list("recipe_piestats", data = ctx$input, x = x, y = if (length(y)) y, name = ctx$name,
+        counts = if (length(counts)) counts, stats = stats, conf.level = ctx$level,
+        type = arg_value(a, "type", "parametric"), paired = isTRUE(arg_value(a, "paired", FALSE)), max_labels = 12), text))
     }
     add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), paste0("Proportions of ", x, "."),
-      packages = if (ctx$stats) "statsExpressions")
+      packages = if (stats) "statsExpressions")
   }
   add_bettergg_source(ctx)
 }
@@ -321,12 +338,22 @@ map_correlation <- function(ctx) {
     if (!length(vars)) stop("Give the correlated columns in cor.vars= for the figure.")
     prep_input(ctx)
     prep_columns(ctx, vars)
-    if (wants(ctx, "ggplot2")) {
+    # partial = <a computed value> may be TRUE, so it counts as partial
+    partial <- !identical(tryCatch(arg_value(a, "partial", FALSE), error = function(e) NA), FALSE)
+    if (partial) {
+      # each cell of the source controls for every other variable; the ggplot2 matrix has no such
+      # option and would draw ordinary correlations under the same title
+      reason <- "The source asks for partial correlations (partial =), which the ggplot2 matrix cannot draw; use the BetterGG figure."
+      if (!wants(ctx, "bettergg")) stop(reason)
+      if (wants(ctx, "ggplot2")) add_note(ctx, reason, code = "ggplot2_mapping_unavailable")
+    } else if (wants(ctx, "ggplot2")) {
       code <- recipe("recipe_corrmat", data = ctx$input, vars = vars, name = ctx$name, type = arg_value(a, "type", "parametric"),
-        p.adjust.method = arg_value(a, "p.adjust.method", "holm"), sig.level = arg_value(a, "sig.level", 0.05))
+        p.adjust.method = arg_value(a, "p.adjust.method", "holm"), sig.level = arg_value(a, "sig.level", 0.05),
+        title = arg_text(ctx, "title"))
       add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), "Correlation matrix.")
     }
-    ctx$describe <- "the correlation matrix (lower triangle) with crosses on non-significant coefficients."
+    ctx$describe <- paste0("the ", if (partial) "partial " else "",
+      "correlation matrix (lower triangle) with crosses on non-significant coefficients.")
     return(add_bettergg_source(ctx))
   }
   vars <- arg_variable(a, "vars")
@@ -394,7 +421,8 @@ map_regression <- function(ctx) {
     ctx$prep <- paste0("# The model ", model, " is used as it is.")
     if (wants(ctx, "ggplot2")) {
       code <- recipe("recipe_coefstats", model = model, name = name, ci = "profile", conf.level = ctx$level,
-        intercept = !isTRUE(arg_value(a, "exclude.intercept", FALSE)), stats = ctx$stats)
+        intercept = !isTRUE(arg_value(a, "exclude.intercept", FALSE)), stats = ctx$stats,
+        xlab = arg_text(ctx, "xlab"), ylab = arg_text(ctx, "ylab", "term"), title = arg_text(ctx, "title"))
       add_figure(ctx, "ggplot2", code, paste0(name, "_plot"), paste0("Coefficients of ", model, "."),
         packages = if (ctx$stats) "ggrepel")
     }
@@ -471,8 +499,9 @@ map_scatter <- function(ctx) {
   if (wants(ctx, "ggplot2")) {
     code <- recipe("recipe_scatterstats", data = ctx$input, x = x, y = y, name = ctx$name,
       type = arg_value(a, "type", "parametric"), stats = ctx$stats, conf.level = ctx$level,
+      tr = if (substr(arg_value(a, "type", "parametric"), 1, 1) == "r") arg_value(a, "tr", 0.2) else 0.2, # robust test only
       marginal = !identical(arg_value(a, "marginal", TRUE), FALSE),
-      xlab = arg_value(a, "xlab", x), ylab = arg_value(a, "ylab", y), title = arg_value(a, "title"))
+      xlab = arg_text(ctx, "xlab", x), ylab = arg_text(ctx, "ylab", y), title = arg_text(ctx, "title"))
     add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), paste0(y, " against ", x, "."),
       packages = c("ggside", if (ctx$stats) "statsExpressions"))
   }

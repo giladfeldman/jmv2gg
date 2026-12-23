@@ -23,6 +23,17 @@ pairwise_differs <- function(ctx) {
   ctx$differs <- c(ctx$differs, paste0("with three or more groups the source plot showed ", shown, " pairwise comparisons; ", figure))
 }
 
+# miss = "listwise": jamovi leaves a case that misses any outcome of the analysis out of
+# all of them; every figure here is drawn from the cases complete for its own outcome.
+# The difference is named, not applied.
+listwise_differs <- function(ctx, outcomes) {
+  miss <- as.character(arg_value(ctx$a, "miss", "perAnalysis"))[1]
+  if (identical(miss, "listwise") && outcomes > 1L) {
+    ctx$differs <- c(ctx$differs, paste0("the source sets miss = \"listwise\" (a case missing any of the outcomes is left out of ",
+      "all of them); each figure uses every case complete for its own outcome, so its n and statistics can differ from jamovi's table."))
+  }
+}
+
 bettergg_stats_args <- function(ctx) {
   if (ctx$stats) "results.subtitle = TRUE, pairwise.display = \"significant\", bf.message = FALSE"
   else "results.subtitle = FALSE, pairwise.display = \"none\", bf.message = FALSE"
@@ -203,7 +214,7 @@ map_ggbetweenstats <- function(ctx) {
     code <- recipe("recipe_betweenrain", data = ctx$input, x = x, y = y, name = ctx$name, type = type,
       stats = ctx$stats, conf.level = ctx$level, p.adjust.method = arg_value(a, "p.adjust.method", "holm"),
       alternative = arg_value(a, "alternative", "two.sided"), tr = arg_value(a, "tr", 0.2),
-      xlab = arg_value(a, "xlab", x), ylab = arg_value(a, "ylab", y), title = arg_value(a, "title"))
+      xlab = arg_text(ctx, "xlab", x), ylab = arg_text(ctx, "ylab", y), title = arg_text(ctx, "title"))
     add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), paste0(y, " by ", x, ": raincloud."),
       packages = c("ggdist", "ggrepel", if (ctx$stats) c("statsExpressions", "ggsignif")))
   }
@@ -249,6 +260,7 @@ map_oneway_family <- function(ctx) {
   prep_factor(ctx, group)
   np <- ctx$fn == "anovaNP"
   welch <- isTRUE(arg_value(a, "welchs", TRUE))
+  listwise_differs(ctx, length(deps))
   if (!np && !welch && !isTRUE(arg_value(a, "fishers", FALSE)) && ctx$stats) {
     add_note(ctx, "No statistics are drawn: the source requests neither Welch's nor Fisher's test.", code = "statistics_not_shown")
     ctx$stats <- FALSE
@@ -310,6 +322,7 @@ map_ttest_independent <- function(ctx) {
   mann <- isTRUE(arg_value(a, "mann", FALSE))
   type <- if (!students && !welchs && mann) "nonparametric" else "parametric"
   var_equal <- students
+  listwise_differs(ctx, length(vars))
   if (!students && !welchs && !mann && ctx$stats) {
     add_note(ctx, "No statistics are drawn: the source requests no test (students, welchs and mann are all off).", code = "statistics_not_shown")
     ctx$stats <- FALSE
@@ -502,6 +515,7 @@ map_ttest_paired <- function(ctx) {
   students <- isTRUE(arg_value(a, "students", TRUE))
   wilcoxon <- isTRUE(arg_value(a, "wilcoxon", FALSE))
   type <- if (!students && wilcoxon) "nonparametric" else "parametric"
+  listwise_differs(ctx, length(measures))
   if (!students && !wilcoxon && ctx$stats) {
     add_note(ctx, "No statistics are drawn: the source requests no test (students and wilcoxon are both off).", code = "statistics_not_shown")
     ctx$stats <- FALSE
@@ -565,7 +579,7 @@ map_ggwithinstats <- function(ctx) {
     code <- recipe("recipe_withinrain", data = ctx$input, x = x, y = y, subject = subject, name = ctx$name,
       type = type, stats = ctx$stats, conf.level = ctx$level, p.adjust.method = arg_value(a, "p.adjust.method", "holm"),
       alternative = arg_value(a, "alternative", "two.sided"), tr = arg_value(a, "tr", 0.2),
-      xlab = arg_value(a, "xlab", x), ylab = arg_value(a, "ylab", y), title = arg_value(a, "title"))
+      xlab = arg_text(ctx, "xlab", x), ylab = arg_text(ctx, "ylab", y), title = arg_text(ctx, "title"))
     add_figure(ctx, "ggplot2", code, paste0(ctx$name, "_plot"), paste0(y, " by ", x, " (within subjects)."),
       packages = c("ggdist", "ggrepel", if (ctx$stats) c("statsExpressions", "ggsignif")))
   }

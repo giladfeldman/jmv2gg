@@ -3,6 +3,23 @@
 Changes from a review of 0.2.9. The package version and the browser package are unchanged until
 the next release.
 
+- A one-sided `ggstatsplot::gghistostats()` source (`alternative = "greater"` or `"less"`) is drawn
+  one-sided by the ggplot2 figure, and the robust test's `tr` is passed on. Before, the ggplot2
+  figure printed the two-sided *p* (for one example .874 where the source plot shows .56) and
+  trimmed 20% whatever the source said. The BetterGG figure was already one-sided.
+- `ggstatsplot::ggcorrmat(partial = TRUE)` is no longer drawn by the ggplot2 matrix, which showed
+  ordinary correlations instead of partial ones; the BetterGG figure draws them.
+- `ggstatsplot::ggbarstats()` / `ggpiestats()` with unequal expected shares (`ratio =`): the ggplot2
+  figure draws no statistics and says so. Before, it printed a test of equal shares.
+- `conf.level`, `title`, `legend.title` and `xlab` of `ggbarstats()` / `ggpiestats()`, `title` of
+  `ggcorrmat()`, `tr` of `ggscatterstats()` and the titles of `ggcoefstats()` reach the ggplot2
+  figure. Before, for example, a one-way `ggpiestats(conf.level = 0.99)` got a 95% interval. (The
+  interval of an effect size of a two-way table stays at BetterGG's 90%, as labelled on the figure.)
+- A title or axis title that the source computes (`title = my_title`) no longer stops the
+  conversion: the ggplot2 figure keeps its default title and a note names the option.
+- `miss = "listwise"` with several outcomes (t-tests, one-way ANOVA) is named as a difference:
+  each figure uses every case complete for its own outcome, jamovi's table only the cases
+  complete for all of them.
 - Source options that were dropped without a note are now reported:
   an unnamed argument past the ones read by position (a third unnamed argument of
   `descriptives()`) stops that analysis with the reason; `emMeans` for some factors only,
