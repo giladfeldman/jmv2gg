@@ -327,3 +327,26 @@ test_that("D21: counts and case weights are combined as jamovi combines them", {
   expect_false("case_weights" %in% codes("jmv::contTables(data = d, rows = \"a\", cols = \"b\", counts = \"n\")"))
   expect_true("case_weights" %in% codes("jmv::contTables(data = d, rows = \"a\", cols = \"b\")"))
 })
+
+test_that("D22: robust errors or another interval in ggcoefstats are not drawn as the ordinary ones", {
+  for (extra in c("vcov = \"HC3\"", "ci_method = \"wald\"")) {
+    source <- paste0("ggstatsplot::ggcoefstats(x = fit, ", extra, ")")
+    both <- conv(source)
+    expect_identical(status_of(both), "converted", info = extra)
+    expect_match(both$text, "BetterGG::ggcoefstats(", fixed = TRUE)
+    expect_true("ggplot2_mapping_unavailable" %in% codes_of(both), info = extra)
+    expect_false(grepl("coefstats_1_table", both$text, fixed = TRUE), info = extra)
+    expect_identical(status_of(conv(source, engine = "ggplot2")), "unsupported", info = extra)
+    expect_identical(status_of(conv(source, engine = "bettergg")), "converted", info = extra)
+  }
+  usual <- conv("ggstatsplot::ggcoefstats(x = fit, conf.level = 0.9, exclude.intercept = TRUE, sort = \"none\")",
+    engine = "ggplot2")
+  expect_identical(status_of(usual), "converted")
+  expect_match(usual$text, "coefstats_1_table", fixed = TRUE)
+  # BetterGG's own arguments do not reach the coefficient table
+  own <- conv("BetterGG::ggcoefstats(x = fit, es.ci = FALSE, es.conf.level = 0.95)", engine = "ggplot2")
+  expect_identical(status_of(own), "converted")
+  # every argument ggcoefstats() names itself still converts
+  skip_if_not_installed("ggstatsplot")
+  expect_setequal(ggcoefstats_arguments, setdiff(names(formals(ggstatsplot::ggcoefstats)), "..."))
+})

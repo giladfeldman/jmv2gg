@@ -414,6 +414,12 @@ map_correlation <- function(ctx) {
     if (alternative != "two.sided") " Its tests are two-sided; the source's one-sided hypothesis is used in the ggplot2 figure only." else ""))
 }
 
+# The arguments ggstatsplot's ggcoefstats() (1.1.3) uses itself.
+ggcoefstats_arguments <- c("x", "statistic", "conf.int", "conf.level", "digits", "exclude.intercept", "effectsize.type",
+  "meta.analytic.effect", "meta.type", "bf.message", "sort", "xlab", "ylab", "title", "subtitle", "caption",
+  "only.significant", "point.args", "errorbar.args", "vline", "vline.args", "stats.labels", "stats.label.color",
+  "stats.label.args", "palette", "ggtheme")
+
 # Logistic and linear regression (and ggcoefstats).
 map_regression <- function(ctx) {
   a <- ctx$a
@@ -425,7 +431,16 @@ map_regression <- function(ctx) {
     model <- as.character(model)
     ctx$describe <- paste0("the coefficients of the model ", model, " with their confidence intervals.")
     ctx$prep <- paste0("# The model ", model, " is used as it is.")
-    if (wants(ctx, "ggplot2")) {
+    # ggcoefstats() hands every argument it does not name to the function that computes the
+    # coefficient table (vcov = robust standard errors, ci_method = another interval, ...)
+    # (es.ci and es.conf.level are BetterGG's own)
+    passed_on <- setdiff(names(a$args), c(ggcoefstats_arguments, "es.ci", "es.conf.level"))
+    if (length(passed_on)) {
+      reason <- paste0("ggcoefstats() has no argument with the full name ", paste(passed_on, collapse = ", "), ". Such an argument goes to the ",
+        "coefficient table and can change its intervals and tests; the ggplot2 figure cannot follow that, use the BetterGG figure.")
+      if (!wants(ctx, "bettergg")) stop(reason)
+      if (wants(ctx, "ggplot2")) add_note(ctx, reason, code = "ggplot2_mapping_unavailable")
+    } else if (wants(ctx, "ggplot2")) {
       code <- recipe("recipe_coefstats", model = model, name = name, ci = "profile", conf.level = ctx$level,
         intercept = !isTRUE(arg_value(a, "exclude.intercept", FALSE)), stats = ctx$stats,
         xlab = arg_text(ctx, "xlab"), ylab = arg_text(ctx, "ylab", "term"), title = arg_text(ctx, "title"))

@@ -13,6 +13,9 @@ the next release.
   A `counts` argument given by name now wins over the left side of a formula, as in jamovi.
 - `ggstatsplot::ggcorrmat(partial = TRUE)` is no longer drawn by the ggplot2 matrix, which showed
   ordinary correlations instead of partial ones; the BetterGG figure draws them.
+- `ggstatsplot::ggcoefstats()` with an argument it passes on to the coefficient table (`vcov =` for
+  robust standard errors, `ci_method =`): the ggplot2 figure is refused, since it showed the
+  model's ordinary intervals; the BetterGG figure follows the source.
 - `ggstatsplot::ggbarstats()` / `ggpiestats()` with unequal expected shares (`ratio =`): the ggplot2
   figure draws no statistics and says so. Before, it printed a test of equal shares.
 - `conf.level`, `title`, `legend.title` and `xlab` of `ggbarstats()` / `ggpiestats()`, `title` of
