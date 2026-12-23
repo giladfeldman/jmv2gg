@@ -33,7 +33,8 @@ export function RenderPanel(props: Props) {
   const check = checkDataFiles(files);
   return <div className="render-area">
     <div className="preview-notice">A browser preview of the converted report, rendered with knitr and markdown in a
-      separate R session on this device. The reference report is rendered in native R. Nothing is uploaded.</div>
+      separate R session on this device. The reference report is rendered in native R. Nothing is uploaded.
+      Preview only reports you trust.</div>
     {state.phase === 'idle' && <>
       <p>Before anything runs, jmv2gg checks the converted document for code that should be reviewed (for example
         file downloads, system commands, or chunks in other languages).</p>

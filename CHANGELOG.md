@@ -43,8 +43,9 @@ the next release.
   "a / b" panel column) is refused.
 - Text taken from the source stays text: comment lines, captions and figure notes are written
   on one line, and figure notes in a converted document carry no raw HTML.
-- The browser preview's risk scan reads chunk headers as code and closes a chunk only with its
-  own fence; its message about outside requests names what the page allows.
+- The browser preview's check of a report covers chunk options too and follows each chunk's own
+  fence; its message about outside requests names what the page allows, and the page says to
+  preview only reports you trust.
 - `convert_rmd()` lists figure labels in its manifest like `convert_code()`; `level_text` that
   gives two categories one label is refused; label options that name no figure column are
   reported.
