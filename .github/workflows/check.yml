@@ -37,7 +37,7 @@ jobs:
             "ggplot2", "emmeans", "car", "afex", "ragg", "png", "callr", "knitr",
             "rmarkdown", "haven", "ggstatsplot", "ggdist", "ggrepel", "ggside", "ggsignif", "patchwork",
             "statsExpressions", "styler", "jmv", "psych", "markdown"))
-          remotes::install_github("giladfeldman/BetterGG@4e534c4c1e66fac4a07a58a5c4b953ec5a27fafe", upgrade="never")
+          remotes::install_github("giladfeldman/BetterGG@e3b31609d8d39c7ab58b7d24d33d936ab1175ebb", upgrade="never")
       - run: Rscript tools/check.R
       - name: Check package
         shell: Rscript {0}

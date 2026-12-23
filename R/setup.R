@@ -1,4 +1,4 @@
-jmv2gg_version <- "0.2.9"
+jmv2gg_version <- "0.2.10"
 
 # Names the setup code defines. Source code that defines one of them would be
 # overwritten, so conversion refuses it.

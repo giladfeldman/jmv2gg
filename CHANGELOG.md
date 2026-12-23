@@ -1,7 +1,22 @@
-# jmv2gg (development version, not released)
+# jmv2gg 0.2.10
 
-Changes from a review of 0.2.9. The package version and the browser package are unchanged until
-the next release.
+**Corrects numbers that figures of earlier versions could show. If your figure is one of these,
+convert the source again.** Confirmed in 0.2.9; treat figures from earlier versions the same way.
+The ggplot2 figures are affected; the BetterGG figures only in the last row. The values are
+examples from tests.
+
+| Source | Shown before | Correct, or shown now |
+|---|---|---|
+| `contTables()`, `ggbarstats()`, two-way `ggpiestats()`, statistics on, a bar with no cases in one category | counts 10, 10, 0: *p* > .999 | *p* = .007 |
+| `ggcoefstats()` of a mixed model from 'lmerTest', statistics on | *t*(116) = 19.08, *p* > .999 | source: *t* = 3.73, *p* < .001; the ggplot2 figure is refused |
+| `ggcorrmat(partial = TRUE)` | ordinary correlation, *r* = .51 | partial *r* = -.01; the ggplot2 figure is refused |
+| `ggpiestats()` / `ggbarstats()` with unequal `ratio =`, statistics on | *p* < .001 (test of equal shares) | *p* = 1; no statistics are drawn |
+| `gghistostats(alternative = "greater")`, statistics on | two-sided *p* = .874 | *p* = .56 |
+| `ggcoefstats()` with `vcov =` or `ci_method =` | the model's ordinary interval, -5.17 to -2.58 | robust interval -5.45 to -2.31; the ggplot2 figure is refused |
+| `contTables(counts = )` on data that also carry case weights | 80% | 57% |
+
+- Uses BetterGG 0.2.7 (tag v0.2.7; native R and the browser package), which holds the first two
+  corrections and keeps titles with braces ("Study {pilot}") as text.
 
 - A one-sided `ggstatsplot::gghistostats()` source (`alternative = "greater"` or `"less"`) is drawn
   one-sided by the ggplot2 figure, and the robust test's `tr` is passed on. Before, the ggplot2

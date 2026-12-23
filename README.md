@@ -5,7 +5,7 @@ Conversion runs in native R or in a browser using the same R package through Web
 
 Use the [browser workbench](https://jmv2gg.vercel.app/) without installing R.
 
-This is version 0.2.9. Check the capability notes before using generated
+This is version 0.2.10. Check the capability notes before using generated
 figures in research. Unsupported analyses are preserved and reported; numerical
 equivalence is never inferred from a visually similar plot.
 
@@ -13,8 +13,8 @@ equivalence is never inferred from a visually similar plot.
 
 ```r
 install.packages("remotes")
-remotes::install_github("giladfeldman/BetterGG@v0.2.6", upgrade = "never")
-remotes::install_github("giladfeldman/jmv2gg@v0.2.9", upgrade = "never")
+remotes::install_github("giladfeldman/BetterGG@v0.2.7", upgrade = "never")
+remotes::install_github("giladfeldman/jmv2gg@v0.2.10", upgrade = "never")
 
 result <- jmv2gg::convert_code(
   'jmv::ANOVA(data = study, dep = "score", factors = "condition")',
@@ -174,7 +174,7 @@ PowerShell:
 Rscript tools/check.R
 Rscript -e 'roxygen2::roxygenise()'
 R CMD build .
-R CMD check --no-manual jmv2gg_0.2.9.tar.gz
+R CMD check --no-manual jmv2gg_0.2.10.tar.gz
 npm --prefix web ci
 npm --prefix web run build
 npm --prefix web run dev
@@ -223,6 +223,6 @@ Versions released before 2026-12-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *jmv2gg: Editable Publication Figures from Jamovi Analysis Code* (Version 0.2.9) [Computer software]. https://github.com/giladfeldman/jmv2gg
+> Feldman, G. (2026). *jmv2gg: Editable Publication Figures from Jamovi Analysis Code* (Version 0.2.10) [Computer software]. https://github.com/giladfeldman/jmv2gg
 
 <!-- license-citation:end -->

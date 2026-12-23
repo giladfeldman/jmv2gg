@@ -54,7 +54,7 @@ export function Explainer() {
 
 export function Footer() {
   return <footer>
-    <span>jmv2gg · version 0.2.9</span>
+    <span>jmv2gg · version 0.2.10</span>
     <span>WebR 0.6.0 · R runs locally · no research data uploads</span>
   </footer>;
 }
