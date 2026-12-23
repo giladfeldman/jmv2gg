@@ -293,3 +293,37 @@ test_that("D20: a computed or empty title does not stop a conversion", {
   expect_identical(status_of(empty), "converted")
   expect_false("label_not_used" %in% codes_of(empty))
 })
+
+test_that("D21: counts and case weights are combined as jamovi combines them", {
+  # Checked against jmv 2.8.0: contTables() ignores case weights once it has a counts variable;
+  # contTablesPaired() and propTestN() multiply the two.
+  d <- data.frame(a = c("p", "q", "p", "q"), b = c("p", "p", "q", "q"), n = c(10, 20, 30, 40))
+  attr(d, "jmv-weights") <- c(2, 1, 1, 3)
+  cells <- function(code, style = list()) {
+    e <- suppressWarnings(run_generated(code, d, style = style))
+    as.data.frame(e[[grep("_cells$", ls(e), value = TRUE)[1]]])
+  }
+  for (stats in c(FALSE, TRUE)) {
+    table <- cells("jmv::contTables(data = d, rows = \"a\", cols = \"b\", counts = \"n\")", list(stats = stats))
+    expect_equal(table$counts[order(table$b, table$a)], c(10, 20, 30, 40), info = paste("statistics", stats))
+  }
+  formula <- cells("jmv::contTables(formula = n ~ a:b, data = d)")
+  expect_equal(formula$counts[order(formula$b, formula$a)], c(10, 20, 30, 40))
+  # a counts argument given by name wins over the left side of the formula
+  d$one <- 1
+  both <- cells("jmv::contTables(formula = one ~ a:b, data = d, counts = \"n\")")
+  expect_equal(both$counts[order(both$b, both$a)], c(10, 20, 30, 40))
+  # the statistics are drawn, from the counts alone
+  drawn <- suppressWarnings(run_generated("jmv::contTables(data = d, rows = \"a\", cols = \"b\", counts = \"n\")", d, style = list(stats = TRUE)))
+  expect_equal(drawn$table_1_test$statistic[[1]], stats::chisq.test(matrix(c(10, 20, 30, 40), 2), correct = FALSE)$statistic[[1]])
+  # without counts the case weights are used, and the siblings keep the product
+  weights <- cells("jmv::contTables(data = d, rows = \"a\", cols = \"b\")")
+  expect_equal(weights$counts[order(weights$b, weights$a)], c(2, 1, 1, 3))
+  paired <- cells("jmv::contTablesPaired(data = d, rows = \"a\", cols = \"b\", counts = \"n\")")
+  expect_equal(paired$counts[order(paired$b, paired$a)], c(20, 20, 30, 120))
+  one <- cells("jmv::propTestN(data = d, var = \"a\", counts = \"n\")")
+  expect_equal(one$counts[order(one$a)], c(50, 140))
+  codes <- function(code) vapply(convert_code(code, engine = "ggplot2", style = list(stats = TRUE))$diagnostics, `[[`, "", "code")
+  expect_false("case_weights" %in% codes("jmv::contTables(data = d, rows = \"a\", cols = \"b\", counts = \"n\")"))
+  expect_true("case_weights" %in% codes("jmv::contTables(data = d, rows = \"a\", cols = \"b\")"))
+})

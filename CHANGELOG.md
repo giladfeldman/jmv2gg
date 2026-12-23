@@ -7,6 +7,10 @@ the next release.
   one-sided by the ggplot2 figure, and the robust test's `tr` is passed on. Before, the ggplot2
   figure printed the two-sided *p* (for one example .874 where the source plot shows .56) and
   trimmed 20% whatever the source said. The BetterGG figure was already one-sided.
+- `jmv::contTables()` with a `counts` variable on data that also carry jamovi case weights: the
+  figure uses the counts alone, as jamovi does. Before, it multiplied the two, which changed the
+  percentages. (`contTablesPaired()` and `propTestN()` multiply them in jamovi and in the figure.)
+  A `counts` argument given by name now wins over the left side of a formula, as in jamovi.
 - `ggstatsplot::ggcorrmat(partial = TRUE)` is no longer drawn by the ggplot2 matrix, which showed
   ordinary correlations instead of partial ones; the BetterGG figure draws them.
 - `ggstatsplot::ggbarstats()` / `ggpiestats()` with unequal expected shares (`ratio =`): the ggplot2

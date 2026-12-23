@@ -192,7 +192,8 @@ map_categorical <- function(ctx) {
     validate_formula_syntax(formula_expr)
     if (!is.call(formula_expr) || !identical(formula_expr[[1]], as.name("~"))) stop("Use a ~ formula.")
     rhs <- all.vars(formula_expr[[length(formula_expr)]])
-    if (length(formula_expr) == 3L) counts <- all.vars(formula_expr[[2]])
+    # a counts argument given by name wins over the formula's left side, as in jmv
+    if (length(formula_expr) == 3L && !length(counts)) counts <- all.vars(formula_expr[[2]])
     if (fn %in% c("contTables", "contTablesPaired")) {
       rows <- rhs[1]
       cols <- rhs[2]
@@ -206,7 +207,12 @@ map_categorical <- function(ctx) {
   if (length(layers) > 1L) stop("Figures cover one layer variable.")
   prep_input(ctx)
   prep_columns(ctx, c(rows, cols, counts, layers))
-  w <- prep_weights(ctx)
+  # jmv::contTables() ignores case weights once it has a counts variable;
+  # contTablesPaired() and propTestN() multiply the two, as the figure does.
+  counts_only <- fn == "contTables" && length(counts) > 0L
+  w <- if (counts_only) paste0(ctx$name, "_weights") else prep_weights(ctx)
+  if (counts_only) add_prep(ctx, "# The counts variable gives the cases; jamovi then ignores case weights.",
+    paste0(w, " <- rep(1, nrow(", ctx$input, "))"))
   prep_factor(ctx, c(rows, cols, layers))
   weight_column <- paste0(ctx$name, "_case_weight")
   refuse_generated_column(weight_column, c(rows, cols, counts, layers))
@@ -228,7 +234,7 @@ map_categorical <- function(ctx) {
       contTablesPaired = "the subtitle is McNemar's test.",
       propTest2 = "the subtitle is a chi-squared goodness-of-fit test; jamovi's propTest2 uses a binomial test.",
       propTestN = "the subtitle tests equal proportions, as the source does."))
-    add_note(ctx, paste("Only if the data carry jamovi case weights: the figure then shows weighted percentages",
+    if (!counts_only) add_note(ctx, paste("Only if the data carry jamovi case weights: the figure then shows weighted percentages",
       "and no statistics (see jamovi's table). Unweighted data get the statistics."),
       code = "case_weights", severity = "info")
   }
