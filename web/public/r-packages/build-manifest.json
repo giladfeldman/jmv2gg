@@ -1,22 +1,22 @@
 {
   "webR": "0.6.0",
   "sources": {
-    "DESCRIPTION": "0b7cf9a0acb7b3e33b7ce417e05873216916541bfdb7a5fcf0c54c1344b6dab6",
+    "DESCRIPTION": "55e22f357ecd8d9c0d804efcf3d9580415d709e1ca1a2837e43b2fe360985b46",
     "LICENSE": "8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed",
     "NAMESPACE": "b8feb8194d938289bec873d0257a1242a53157359ff9622e88bf240065660c17",
     "R/browser.R": "9402f660186b8f0534e43361665f39ef9580b8a1ef456e99e5af9bdb01276a99",
-    "R/contracts.R": "c9699e9c1b0e2e2f5d7375094d82d8763b64fa8caf896adcb6d6a6cf6baa6364",
-    "R/generate.R": "56b0fba9898c1db2cb97548c66f42c91caab8cbc95c70092802f139c335313ac",
-    "R/labels.R": "1c0d5138ca94ec93b640d9432fc2c6ef22307c95658b6330f84e49abb6a32e92",
-    "R/map-groups.R": "ae3025bbd50f093667a612d2393ca2dc98f1bbb3d4515d61f2be74be3aee66b6",
-    "R/map-mediation.R": "1b6529f57da68649e568f3f0c019dfd584804e375e316a3761269a0cfb948d5f",
-    "R/map-other.R": "50fd7d26287793c1bf575b5d6b76a7322ddf3c63ff5e6766c4fb4cb99ccd5f8a",
+    "R/contracts.R": "1e5e644ed88da76b7e8ec49471b858f8a16f39e849e2fb528a3c4304317d2240",
+    "R/generate.R": "ed779356eba4a729e76a123aa739054a6dda9c3c8644b2bb673c33290299daff",
+    "R/labels.R": "ded4267b2ff5c5ecf95bff7c425bceb0fd159a9e28a8e568d9b3de7e61eceb99",
+    "R/map-groups.R": "df19a03992e1bbffe873ea16f8c3ae710a3b5f7716633e52e09b6744edac09b3",
+    "R/map-mediation.R": "adc7e61c1645e929cb8ad3dea426f7482e55322658a60fd734606cb1bb76037e",
+    "R/map-other.R": "2b629f7348622a6e7b174f1acf2f8ba5c43019b7714c6540ebf7ead6ea1ac286",
     "R/names.R": "43437756983bc8ad653dde21e6f1ddc48aecfa0132e47d9294fccdbb08f0e81b",
     "R/optimize.R": "c07efeb7dd675cf9b70aa81dd6578f68b7685f7a0b44aa8a21dc7b92f033b38b",
     "R/parser.R": "d137ac6742048d0c96f7bcacc93ea8b22d9b499302ec464fc5d6fba62e8f218b",
-    "R/render-browser.R": "9738fc745d604d5011639d6272a5d7860f010e53d5b3119073deddc9d6e022d3",
-    "R/rmd.R": "2ffb6e7e69e63b8fd9e479e82ae2609f07821f01cc282c4635e96badbfaf9b31",
-    "R/setup.R": "2eda5c334a20204516552a6a2de0f48bcb8ccdacb7df69325c8ce27b360d612a",
+    "R/render-browser.R": "ad6139f58fad30c45b30c54bb9cdb1fb69ac0a4af138ee3b91ed6a9154902bdd",
+    "R/rmd.R": "9f2bee46f244b5dc293d2ada6046bd6f0ceb59b530a27062ffbe5699b30d2863",
+    "R/setup.R": "40923000a3b032654248764128211f4743e9897975adba3e47b33de4fe17f0c3",
     "inst/adversarial/benign.Rmd": "c5795d8d4806d72d5cb02e74b2d53ef67c4c7e4c4d71ba41b7ca0b92b764c5e6",
     "inst/adversarial/child.Rmd": "5e45096e773254aa41f60387305154c0dce8d193ee489c13d7dd56fea7bc8d35",
     "inst/adversarial/cookies.Rmd": "4b4d385c69ca4374b2ef9071b71f4377b43275d1781c3f30f0a9787f6c627e58",
@@ -42,15 +42,15 @@
     "man/runtime_capabilities.Rd": "97c598ab7369af234a470591aa13008d12611422e275f320c5fd0a3dc7581a1e",
     "man/scan_rmd_risks.Rd": "75fb55023996f89cb25329dbf3b2eb46ba91092ba8192cb806572a855d61aa91"
   },
-  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.9.tgz",
-  "sha256": "1bd16120b6272ec96420ac7628e560e8352e0f270666aaa2c6bd462a0c0b06a6",
+  "artifact": "bin/emscripten/contrib/4.6/jmv2gg_0.2.10.tgz",
+  "sha256": "28b02070175c86b0bd68d75bc7edc6af881608a2fd0c983e33ea5907c624505f",
   "dependencies": {
     "BetterGG": {
-      "version": "0.2.6",
-      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.6.tgz",
-      "sha256": "2167396acb5cb798c844f261a188128c7793d43f4021453aef65c9555f039af3",
-      "source": "a15093142575814cf00bdbe23cd2161b9006dd7b379024d53a95c6ac99396a2c",
-      "commit": "4e534c4c1e66fac4a07a58a5c4b953ec5a27fafe"
+      "version": "0.2.7",
+      "artifact": "bin/emscripten/contrib/4.6/BetterGG_0.2.7.tgz",
+      "sha256": "063afc1095da9a8d49d733cea2be963a89ff64f839d636018ec9363563943a26",
+      "source": "794afbeebd08a8fe094c65868e3f62212d63eee43aecd3c7e42f821fd20d45a2",
+      "commit": "e3b31609d8d39c7ab58b7d24d33d936ab1175ebb"
     }
   },
   "placeholders": {

@@ -27,6 +27,21 @@ applied in descriptives, contingency tables, linear and logistic regression; not
 by jmv's ANOVA and ANCOVA, hence not by these figures; refused for correlations,
 t-tests, repeated measures and reliability.
 
+## Recorded release checks (0.2.10, before release)
+
+- Pinned BetterGG 0.2.7 (tag v0.2.7, commit e3b3160). Installed from that tag, its per-bar test gives
+  p = .0067 for counts 10, 10, 0 and p = .882 for 8, 7, 9, as `chisq.test()` does.
+- R suite against BetterGG 0.2.7, run in two halves: 440 and 688 checks, 0 failures, 1 skip (the lossless
+  PNG optimizer oxipng is not installed on the test machine). `R CMD check --no-manual`: Status OK.
+- The argument-matrix code snapshot changed in four places, read line by line and accepted: the
+  `<1%` rounding rule of percentage labels (twice), the check of the coefficient table's columns, and
+  the choice between t and z that now follows the table's own column name.
+- The statistical changes of this release and of BetterGG 0.2.7 were reviewed by a second model
+  (Sonnet) in several rounds.
+- Browser packages rebuilt in the pinned WebR 0.6.0 container: BetterGG_0.2.7.tgz and
+  jmv2gg_0.2.10.tgz built, websocket kept unchanged; the manifest records the BetterGG commit. Web
+  tests 54/54 (7 files), the build-identity test, type check and production build pass.
+
 ## Recorded release checks (0.2.9, before release)
 
 - Pinned BetterGG 0.2.6 (tag v0.2.6, commit 4e534c4). Its own release ran 1688 tests, R CMD check
