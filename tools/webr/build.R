@@ -13,12 +13,16 @@ dir.create(bin, recursive=TRUE, showWarnings=FALSE)
 old <- setwd(src)
 on.exit(setwd(old))
 hash<-function(path)strsplit(system2("sha256sum",shQuote(path),stdout=TRUE)," ",fixed=TRUE)[[1]][1]
-build_one <- function(package, path) {
+build_archive <- function(package, path) {
   status <- system2(file.path(R.home("bin"),"R"), c("CMD","build","--no-build-vignettes","--no-manual",path))
   if(status != 0L) stop("Source package build failed: ", package)
   version <- read.dcf(file.path(path, "DESCRIPTION"), fields="Version")[[1]]
   archive <- file.path(src, paste0(package, "_", version, ".tar.gz"))
   if(!file.exists(archive)) stop("Expected the source archive ", archive)
+  list(version=version, archive=archive)
+}
+build_one <- function(package, path) {
+  built <- build_archive(package, path); version <- built$version; archive <- built$archive
   getFromNamespace("wasm_build","rwasm")(package,archive,bin,TRUE)
   artifact <- file.path(bin,paste0(package,"_",version,".tgz"))
   list(version=version, artifact=substring(artifact,nchar(repo)+2L), sha256=hash(artifact))
@@ -44,7 +48,9 @@ reuse_or_build <- function(package, path, last) {
   archive <- file.path(src, paste0(package, "_", version, ".tar.gz"))
   binary <- if (!is.null(last$artifact)) file.path(repo, last$artifact) else ""
   if (identical(last$source, fingerprint) && identical(last$version, version) && file.exists(binary) &&
-      file.exists(archive) && identical(hash(binary), last$sha256)) {
+      identical(hash(binary), last$sha256)) {
+    # Source archives are not in git, so a fresh checkout has none: make only the archive.
+    if (!file.exists(archive)) build_archive(package, path)
     message("Reusing the published ", package, " ", version, " binary (source unchanged).")
     return(last)
   }

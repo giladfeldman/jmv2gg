@@ -2043,8 +2043,8 @@
           }))
           descriptives_1_1_summary$level <- factor(descriptives_1_1_summary$level, levels = levels(descriptives_1_1_group))
           descriptives_1_1_summary$colour_level <- factor(descriptives_1_1_summary$colour_level, levels = levels(descriptives_1_1_colour))
-          # a share below 0.5% is not shown as 0%
-          descriptives_1_1_summary$label <- ifelse(descriptives_1_1_summary$proportion > 0 & descriptives_1_1_summary$proportion < 0.005, "<1%",
+          # a share above 0 that rounds to 0% is shown as <1%, never as 0%
+          descriptives_1_1_summary$label <- ifelse(descriptives_1_1_summary$proportion > 0 & round(100 * descriptives_1_1_summary$proportion) == 0, "<1%",
             paste0(round(100 * descriptives_1_1_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
@@ -2271,8 +2271,8 @@
           }))
           descriptives_1_2_summary$level <- factor(descriptives_1_2_summary$level, levels = levels(descriptives_1_2_group))
           descriptives_1_2_summary$colour_level <- factor(descriptives_1_2_summary$colour_level, levels = levels(descriptives_1_2_colour))
-          # a share below 0.5% is not shown as 0%
-          descriptives_1_2_summary$label <- ifelse(descriptives_1_2_summary$proportion > 0 & descriptives_1_2_summary$proportion < 0.005, "<1%",
+          # a share above 0 that rounds to 0% is shown as <1%, never as 0%
+          descriptives_1_2_summary$label <- ifelse(descriptives_1_2_summary$proportion > 0 & round(100 * descriptives_1_2_summary$proportion) == 0, "<1%",
             paste0(round(100 * descriptives_1_2_summary$proportion), "%"))
           # The groups also sit in a column named after their variable, so code that renames
           # a variable's categories on a finished figure finds them.
@@ -2736,6 +2736,9 @@
       if (logistic_1_ready) figure_try("logistic_1-ggplot2", {
         # 1. Coefficient table: estimate, Wald (normal) confidence interval, test statistic, p-value.
         logistic_1_summary <- summary(logistic_1_model)$coefficients
+        if (!is.matrix(logistic_1_summary) || ncol(logistic_1_summary) != 4L || !(colnames(logistic_1_summary)[3] %in% c("t value", "z value"))) {
+          stop("The coefficient figure needs a model whose summary lists estimate, standard error, t or z, and p (lm, glm).")
+        }
         logistic_1_intervals <- stats::confint.default(logistic_1_model, level = 0.95)
         logistic_1_table <- data.frame(
           term = rownames(logistic_1_summary),
@@ -2744,7 +2747,7 @@
           conf.high = logistic_1_intervals[rownames(logistic_1_summary), 2],
           statistic = logistic_1_summary[, 3],
           p.value = logistic_1_summary[, 4],
-          df.error = if (inherits(logistic_1_model, "glm") && !(family(logistic_1_model)$family %in% c("gaussian", "Gamma", "inverse.gaussian", "quasi"))) NA_real_ else stats::df.residual(logistic_1_model),
+          df.error = if (colnames(logistic_1_summary)[3] == "z value") NA_real_ else stats::df.residual(logistic_1_model),
           row.names = NULL
         )
         logistic_1_table <- logistic_1_table[!grepl("(Intercept)", logistic_1_table$term, fixed = TRUE), , drop = FALSE]
