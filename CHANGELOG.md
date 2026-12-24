@@ -2,8 +2,8 @@
 
 **Corrects numbers that figures of earlier versions could show. If your figure is one of these,
 convert the source again.** Confirmed in 0.2.9; treat figures from earlier versions the same way.
-The ggplot2 figures are affected; the BetterGG figures only in the last row. The values are
-examples from tests.
+Only the ggplot2 figures are affected; the BetterGG figures follow the source or are refused with
+a reason. The values are examples from tests.
 
 | Source | Shown before | Correct, or shown now |
 |---|---|---|

@@ -56,6 +56,17 @@
 - Public docs use synthetic examples and generic paths. Keep owner decisions,
   private inputs, backups/history details and handoffs outside public source/archives.
 
+## 0.2.10: options that changed a number, and binaries under a cached name
+
+- A source option that the figure cannot follow (robust standard errors, partial correlations, unequal
+  expected shares, a one-sided test) must reach the figure, or be refused or named. Drawing the default
+  instead prints a wrong number that looks right. Compare each option's figure with the source plot.
+- Per-bar tests must count a category with no cases in the bar as 0. Test a 10, 10, 0 bar, not only full tables.
+- `tools/webr/build.R` rebuilt an unchanged dependency in a fresh checkout, because its source archive is not in
+  git. Published binaries are cached as immutable, so new bytes under the same file name break browsers that hold
+  the old ones. The build now makes the missing archive and keeps the published binary; after a build, check that
+  only files with new names, the package index and the manifest changed.
+
 ## 0.2.9: pinning a new BetterGG
 
 - A BetterGG release that changes recipe output shows up as an argument-matrix snapshot diff. Read it line by line before accepting it; a pin bump is not a no-op.
